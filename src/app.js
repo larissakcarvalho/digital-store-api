@@ -35,6 +35,12 @@ app.use((req, res, next) => {
   return next()
 })
 
+app.get('/', (req, res) => res.status(200).json({
+  name: 'Digital Store API',
+  status: 'ok',
+  docs: '/api-docs',
+  health: '/health',
+}))
 app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }))
 app.get('/api-docs.json', (req, res) => res.status(200).json(openapi))
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi))
