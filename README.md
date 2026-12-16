@@ -1,8 +1,8 @@
-# Digital Store API
+![Digital Store API — API REST da loja virtual](docs/banner.svg)
 
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white) ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white) ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white) ![Sequelize](https://img.shields.io/badge/Sequelize-52B0E7?style=flat&logo=sequelize&logoColor=white) ![JWT](https://img.shields.io/badge/JWT-000000?style=flat&logo=jsonwebtokens&logoColor=white)
 
-**API publicada:** [store-backend-projeto.vercel.app](https://store-backend-projeto.vercel.app) · **Documentação interativa:** [/api-docs](https://store-backend-projeto.vercel.app/api-docs) · **Frontend:** [Digital Store](https://frontend-projeto-scne.vercel.app) ([código](https://github.com/larissakcarvalho/frontend-projeto))
+**API publicada:** [store-backend-projeto.vercel.app](https://store-backend-projeto.vercel.app) · **Documentação interativa:** [/api-docs](https://store-backend-projeto.vercel.app/api-docs) · **Frontend:** [Digital Store](https://frontend-projeto-scne.vercel.app) ([código](https://github.com/larissakcarvalho/digital-store-frontend))
 
 API REST da loja demonstrativa, organizada em rotas, controllers, models e middleware. Usa Node.js, Express, MySQL, Sequelize, migrations, JWT e Jest.
 
@@ -123,7 +123,7 @@ O Railway pode cobrar tráfego de rede pública e, na última verificação, a c
 
 ### Integração do frontend
 
-O frontend publicado em [frontend-projeto-scne.vercel.app](https://frontend-projeto-scne.vercel.app) consome os endpoints públicos de leitura desta API. A integração está documentada no [repositório do frontend](https://github.com/larissakcarvalho/frontend-projeto), no commit [`d13cade`](https://github.com/larissakcarvalho/frontend-projeto/commit/d13cade863bf4066a2b601e4aea44f70b2d5acf3).
+O frontend publicado em [frontend-projeto-scne.vercel.app](https://frontend-projeto-scne.vercel.app) consome os endpoints públicos de leitura desta API. A integração está documentada no [repositório do frontend](https://github.com/larissakcarvalho/digital-store-frontend), no commit [`d13cade`](https://github.com/larissakcarvalho/digital-store-frontend/commit/d13cade863bf4066a2b601e4aea44f70b2d5acf3).
 
 Na inicialização, o frontend consulta `GET /v1/product/search?limit=-1` e `GET /v1/category/search?limit=-1`. A busca por texto, categoria, preço e ordenação acontece no cliente. O frontend usa `FRONTEND_URL` para autorizar sua origem via CORS; ao alterar o domínio público, atualize essa variável na Vercel e faça um novo deploy da API.
 
