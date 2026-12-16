@@ -2,9 +2,13 @@
 
 ![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white) ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white) ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white) ![Sequelize](https://img.shields.io/badge/Sequelize-52B0E7?style=flat&logo=sequelize&logoColor=white) ![JWT](https://img.shields.io/badge/JWT-000000?style=flat&logo=jsonwebtokens&logoColor=white)
 
-**API publicada:** [store-backend-projeto.vercel.app](https://store-backend-projeto.vercel.app) · **Documentação interativa:** [/api-docs](https://store-backend-projeto.vercel.app/api-docs) · **Frontend:** [Digital Store](https://frontend-projeto-scne.vercel.app) ([código](https://github.com/larissakcarvalho/digital-store-frontend))
+**API publicada:** [backend-store-projeto.vercel.app](https://backend-store-projeto.vercel.app) · **Documentação interativa:** [/api-docs](https://backend-store-projeto.vercel.app/api-docs) · **Frontend:** [Digital Store](https://frontend-projeto-scne.vercel.app) ([código](https://github.com/larissakcarvalho/digital-store-frontend))
 
 API REST da loja demonstrativa, organizada em rotas, controllers, models e middleware. Usa Node.js, Express, MySQL, Sequelize, migrations, JWT e Jest.
+
+![Loja consumindo esta API: catálogo conectado, 8 produtos vindos do banco](docs/screenshot.svg)
+
+*A loja consumindo esta API: catálogo conectado ao banco TiDB Cloud (modelo demonstrativo para portfólio).*
 
 ## Requisitos
 
@@ -106,7 +110,7 @@ Em 6 de novembro de 2026, a CI foi executada manualmente após a atualização e
 
 ### Vercel e Railway
 
-O projeto separado do backend foi criado na Vercel, conectado ao repositório GitHub e publicado em [store-backend-projeto.vercel.app](https://store-backend-projeto.vercel.app). A aplicação usa o Express detectado pelo Vercel e configura explicitamente o driver `mysql2` no Sequelize para garantir que ele seja incluído no bundle da função.
+O projeto separado do backend foi criado na Vercel, conectado ao repositório GitHub e publicado em [backend-store-projeto.vercel.app](https://backend-store-projeto.vercel.app). A aplicação usa o Express detectado pelo Vercel e configura explicitamente o driver `mysql2` no Sequelize para garantir que ele seja incluído no bundle da função.
 
 O MySQL de produção está hospedado no Railway e acessível pela API por meio do TCP Proxy. As variáveis de conexão e `JWT_SECRET` ficam configuradas no ambiente Production da Vercel; seus valores não devem ser incluídos neste repositório.
 
