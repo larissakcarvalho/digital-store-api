@@ -1,5 +1,9 @@
 # Digital Store API
 
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat&logo=node.js&logoColor=white) ![Express](https://img.shields.io/badge/Express-000000?style=flat&logo=express&logoColor=white) ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white) ![Sequelize](https://img.shields.io/badge/Sequelize-52B0E7?style=flat&logo=sequelize&logoColor=white) ![JWT](https://img.shields.io/badge/JWT-000000?style=flat&logo=jsonwebtokens&logoColor=white)
+
+**API publicada:** [store-backend-projeto.vercel.app](https://store-backend-projeto.vercel.app) · **Documentação interativa:** [/api-docs](https://store-backend-projeto.vercel.app/api-docs) · **Frontend:** [Digital Store](https://frontend-projeto-scne.vercel.app) ([código](https://github.com/larissakcarvalho/frontend-projeto))
+
 API REST da loja demonstrativa, organizada em rotas, controllers, models e middleware. Usa Node.js, Express, MySQL, Sequelize, migrations, JWT e Jest.
 
 ## Requisitos
