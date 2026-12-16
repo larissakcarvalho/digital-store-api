@@ -181,7 +181,9 @@ que direciona todas as rotas para o app Express. Para o domínio responder JSON
    preset de framework de frontend (Framework Preset: Other).
 2. Configure as variáveis de ambiente de produção: `DB_HOST`, `DB_PORT`,
    `DB_NAME`, `DB_USER`, `DB_PASSWORD` (banco MySQL acessível pela internet),
-   `JWT_SECRET` (32+ caracteres) e `FRONTEND_URL=https://frontend-projeto-scne.vercel.app`
+   `JWT_SECRET` (32+ caracteres), `FRONTEND_URL=https://frontend-projeto-scne.vercel.app`
+   e `DB_SSL=true` (obrigatório em bancos gerenciados como a TiDB Cloud,
+   que exigem TLS na conexão pública; a porta da TiDB é 4000)
    (libera o CORS para a loja).
 3. Rode as migrations e o seed contra o banco de produção
    (`npm run db:migrate` e `npm run db:seed` com as variáveis apontando para ele).
