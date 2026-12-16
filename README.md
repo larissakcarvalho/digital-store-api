@@ -168,3 +168,22 @@ O backend aceita URLs HTTP(S), caminhos já salvos e imagens base64. O armazenam
 ### Escopo não incluído
 
 Não há checkout real ou processamento de pagamentos. As imagens enviadas para `uploads/` não persistem entre execuções no ambiente serverless da Vercel; para este deploy, use URLs externas.
+
+
+## Deploy na Vercel
+
+O repositório já inclui a entrada serverless (`api/index.js`) e o `vercel.json`
+que direciona todas as rotas para o app Express. Para o domínio responder JSON
+(em vez de HTML), confira no painel da Vercel:
+
+1. O projeto `store-backend-projeto` deve estar conectado a **este** repositório
+   (`digital-store-api`), com Root Directory na raiz do repositório e sem
+   preset de framework de frontend (Framework Preset: Other).
+2. Configure as variáveis de ambiente de produção: `DB_HOST`, `DB_PORT`,
+   `DB_NAME`, `DB_USER`, `DB_PASSWORD` (banco MySQL acessível pela internet),
+   `JWT_SECRET` (32+ caracteres) e `FRONTEND_URL=https://frontend-projeto-scne.vercel.app`
+   (libera o CORS para a loja).
+3. Rode as migrations e o seed contra o banco de produção
+   (`npm run db:migrate` e `npm run db:seed` com as variáveis apontando para ele).
+4. Faça um novo deploy e verifique `GET /health` e `GET /v1/product/search`
+   retornando JSON.
