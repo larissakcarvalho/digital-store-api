@@ -3,6 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "description": "API REST da Digital Store",
+  "author": "Larissa Carvalho <larissak.decarvalho@gmail.com> (https://github.com/larissakcarvalho)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/larissakcarvalho/digital-store-api.git"
+  },
+  "homepage": "https://backend-store-projeto.vercel.app",
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon src/server.js",
