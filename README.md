@@ -193,3 +193,22 @@ que direciona todas as rotas para o app Express. Para o domínio responder JSON
    (`npm run db:migrate` e `npm run db:seed` com as variáveis apontando para ele).
 4. Faça um novo deploy e verifique `GET /health` e `GET /v1/product/search`
    retornando JSON.
+
+## Autora
+
+**Larissa Carvalho** — desenvolvedora full-stack (React, Node.js e APIs REST), de Jaguaruana/CE.
+
+## Contato
+
+- GitHub: [github.com/larissakcarvalho](https://github.com/larissakcarvalho)
+- LinkedIn: [linkedin.com/in/larissa-carvalho-b77b4a1a2](https://www.linkedin.com/in/larissa-carvalho-b77b4a1a2)
+- Instagram: [@dev.larissakcarvalho](https://www.instagram.com/dev.larissakcarvalho)
+- E-mail: [larissak.decarvalho@gmail.com](mailto:larissak.decarvalho@gmail.com)
+- Portfólio: [site-portfolio-pessoal](https://muse.ai/s/site-portfolio-pessoal-xmxe6xwxaxixg8emxo/tltco81BxSHwxtWLnH7hP29PLrcnF0A7_-RHNXl0rl8)
+- API no ar: [backend-store-projeto.vercel.app](https://backend-store-projeto.vercel.app)
+
+## Licença
+
+Este projeto está licenciado sob a licença MIT — veja o arquivo [LICENSE](LICENSE) para mais detalhes.
+
+Copyright (c) 2026 Larissa Carvalho

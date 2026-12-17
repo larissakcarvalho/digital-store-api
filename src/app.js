@@ -37,6 +37,7 @@ app.use((req, res, next) => {
 
 app.get('/', (req, res) => res.status(200).json({
   name: 'Digital Store API',
+  author: 'Larissa Carvalho',
   status: 'ok',
   docs: '/api-docs',
   health: '/health',
