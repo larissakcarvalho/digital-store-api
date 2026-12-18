@@ -1,3 +1,10 @@
+/**
+ * Rotas de usuário (/v1/user).
+ *
+ * Cadastro e emissão de token são públicos (é assim que se entra); consultar
+ * por id também, porque a loja demonstrativa expõe o perfil básico. Alterar
+ * e remover exigem autenticação e, no controller, só a própria conta.
+ */
 const express = require('express')
 const controller = require('../controllers/userController')
 const authenticate = require('../middleware/authenticate')

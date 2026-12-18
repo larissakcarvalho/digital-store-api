@@ -1,3 +1,16 @@
+/**
+ * Seed do catálogo demonstrativo: 5 categorias e 8 produtos.
+ *
+ * É o conteúdo que faz a loja publicada abrir com produtos de verdade vindos
+ * do banco. Os ids são fixos para os vínculos (categorias, imagens, opções)
+ * poderem ser montados sem consultar o banco a cada inserção. As imagens
+ * apontam para arquivos públicos do frontend ou URLs externas, porque upload
+ * em disco não persiste no ambiente serverless.
+ *
+ * Atenção: o seed não é idempotente — rodar de novo num banco já semeado
+ * tenta inserir os mesmos ids/slugs e falha. Use apenas em banco vazio.
+ * O down apaga na ordem inversa das dependências.
+ */
 'use strict'
 
 const now = new Date()
@@ -51,6 +64,9 @@ module.exports = {
       enabled: true,
       path: product.image,
     })))
+    // Só produtos com grade de tamanhos ganham a opção "Tamanho"; os valores
+    // vão tanto para a coluna de texto quanto para a tabela normalizada,
+    // como o controller faz nas escritas pela API.
     const productsWithSizes = products.filter((product) => product.sizes)
     await queryInterface.bulkInsert('product_options', productsWithSizes.map((product) => ({
       product_id: product.id,

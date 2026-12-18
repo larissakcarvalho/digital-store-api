@@ -1,9 +1,20 @@
+/**
+ * Middleware de autenticação por token JWT (Bearer).
+ *
+ * Protege as rotas de escrita: leitura do catálogo é pública, mas criar,
+ * alterar e remover exige login. Além de conferir a assinatura e a validade
+ * do token, busca o usuário no banco: assim, token de usuário já removido
+ * para de funcionar na hora, e req.user chega pronto para os controllers
+ * decidirem permissão (ex.: só alterar a própria conta).
+ */
 const jwt = require('jsonwebtoken')
 const { User } = require('../models')
 const AppError = require('../utils/AppError')
 
 module.exports = async function authenticate(req, res, next) {
   const authorization = req.get('authorization')
+  // Formato esperado é exatamente "Bearer <token>": qualquer outra coisa é
+  // tratada como ausência de autenticação (401), sem revelar detalhes.
   const parts = authorization?.trim().split(/\s+/) || []
   const [scheme, token] = parts
   if (parts.length !== 2 || scheme !== 'Bearer' || !token) {
@@ -12,6 +23,8 @@ module.exports = async function authenticate(req, res, next) {
 
   let payload
   try {
+  // verify confere assinatura e expiração; o id do usuário viaja no subject
+  // (sub) do token, definido na emissão em userController.createToken.
     payload = jwt.verify(token, process.env.JWT_SECRET)
   } catch {
     return next(new AppError('Token de autenticação inválido ou expirado.', 401))

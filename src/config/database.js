@@ -1,3 +1,12 @@
+/**
+ * Conexão Sequelize com o MySQL usada pela aplicação.
+ *
+ * As credenciais vêm só de variáveis de ambiente (nunca do código). O pool é
+ * pequeno de propósito: a API roda também como função serverless na Vercel,
+ * onde muitas instâncias simultâneas com pools grandes estourariam o limite
+ * de conexões do banco gerenciado. underscored faz as colunas nascerem em
+ * snake_case (created_at, use_in_menu), o formato que a API expõe.
+ */
 const { Sequelize } = require('sequelize')
 const mysql2 = require('mysql2')
 

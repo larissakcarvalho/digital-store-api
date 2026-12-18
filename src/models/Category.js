@@ -1,7 +1,19 @@
+/**
+ * Model Category (tabela descrita no init abaixo).
+ *
+ * Categoria do catálogo (Tênis, Casual, Corrida...).
+ * name e slug são únicos porque o slug identifica a categoria em URLs e
+ * filtros; use_in_menu controla se ela aparece no menu da loja.
+ * Cada model é uma fábrica que recebe a instância do Sequelize: assim
+ * src/models/index.js monta todos sobre a mesma conexão e declara as
+ * associações num lugar só.
+ */
 const { DataTypes, Model } = require('sequelize')
 
 module.exports = (sequelize) => {
   class Category extends Model {
+    // Expõe só os campos públicos, com datas em snake_case como o restante
+    // da API (o Sequelize guarda createdAt/updatedAt em camelCase).
     toJSON() {
       const values = this.get()
       return {

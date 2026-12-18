@@ -1,8 +1,17 @@
+/**
+ * Controller de categorias: busca paginada, detalhe e escrita autenticada.
+ *
+ * Mesmo padrão dos demais controllers: validar antes do banco, responder
+ * 201/204 nas escritas e deixar o errorHandler traduzir conflitos (nome ou
+ * slug repetidos viram 409 pela unicidade no banco).
+ */
 const { Category } = require('../models')
 const AppError = require('../utils/AppError')
 const asyncHandler = require('../utils/asyncHandler')
 const { parsePagination } = require('../utils/pagination')
 
+// Campos que o parâmetro fields pode pedir na busca: lista fechada para não
+// expor coluna interna nem deixar o cliente montar consulta arbitrária.
 const allowedFields = new Set(['id', 'name', 'slug', 'use_in_menu'])
 
 function parseId(value) {
@@ -11,6 +20,14 @@ function parseId(value) {
   return id
 }
 
+/**
+ * Valida e normaliza o corpo de criação/atualização de categoria.
+ *
+ * Com partial=true (atualização), campo ausente significa "não mexer"; sem
+ * ele (criação), name e slug são obrigatórios e use_in_menu assume false.
+ * Só os campos conhecidos são devolvidos, então campo extra no corpo nunca
+ * é gravado.
+ */
 function validateCategory(body, partial = false) {
   const values = {}
   for (const field of ['name', 'slug']) {
@@ -33,6 +50,13 @@ function validateCategory(body, partial = false) {
   return values
 }
 
+/**
+ * GET /v1/category/search — lista paginada { data, total, limit, page }.
+ *
+ * Aceita fields (subconjunto de colunas) e use_in_menu=true/false, que é
+ * como o frontend monta o menu só com categorias visíveis. Ordenação por id
+ * mantém a paginação estável entre chamadas.
+ */
 exports.search = asyncHandler(async (req, res) => {
   const { limit, page, offset } = parsePagination(req.query)
   const attributes = req.query.fields
@@ -61,17 +85,23 @@ exports.search = asyncHandler(async (req, res) => {
   return res.status(200).json({ data: result.rows, total: result.count, limit, page })
 })
 
+/** GET /v1/category/:id — uma categoria ou 404. */
 exports.show = asyncHandler(async (req, res) => {
   const category = await Category.findByPk(parseId(req.params.id))
   if (!category) throw new AppError('Categoria não encontrada.', 404)
   return res.status(200).json(category)
 })
 
+/** POST /v1/category — cria categoria (autenticado) e responde 201. */
 exports.create = asyncHandler(async (req, res) => {
   const category = await Category.create(validateCategory(req.body))
   return res.status(201).json(category)
 })
 
+/**
+ * PUT /v1/category/:id — atualização parcial (autenticado), responde 204.
+ * Corpo sem nenhum campo válido é erro, para não fingir que atualizou.
+ */
 exports.update = asyncHandler(async (req, res) => {
   const category = await Category.findByPk(parseId(req.params.id))
   if (!category) throw new AppError('Categoria não encontrada.', 404)
@@ -81,6 +111,10 @@ exports.update = asyncHandler(async (req, res) => {
   return res.status(204).end()
 })
 
+/**
+ * DELETE /v1/category/:id — remove categoria (autenticado), responde 204.
+ * Se houver produtos vinculados, a chave estrangeira barra e vira 409.
+ */
 exports.remove = asyncHandler(async (req, res) => {
   const category = await Category.findByPk(parseId(req.params.id))
   if (!category) throw new AppError('Categoria não encontrada.', 404)

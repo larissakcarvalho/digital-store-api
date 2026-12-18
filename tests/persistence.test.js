@@ -1,3 +1,12 @@
+/**
+ * Teste de integração com MySQL de verdade (cadastro, login e CRUD completo).
+ *
+ * Só roda com RUN_DB_TESTS=true, porque exige um banco disponível; sem isso a
+ * suíte é pulada e `npm test` continua passando em qualquer máquina. Como
+ * precaução, o banco precisa terminar em _test: assim é impossível apontar o
+ * teste, que cria e apaga registros, para um banco de dados reais. Os dados
+ * criados usam sufixo único por execução e são removidos no afterAll.
+ */
 const enabled = process.env.RUN_DB_TESTS === 'true'
 const configuredTestDatabase = process.env.TEST_DB_NAME
   || (process.env.DB_NAME?.endsWith('_test') ? process.env.DB_NAME : 'digital_store_test')
@@ -20,6 +29,8 @@ const {
 } = require('../src/models')
 const { removeStoredImages } = require('../src/services/imageStorage')
 
+// describe.skip mantém o teste visível no relatório como pulado, em vez de
+// ele simplesmente não existir quando o banco não está configurado.
 const integration = enabled ? describe : describe.skip
 
 integration('CRUD com persistência MySQL', () => {

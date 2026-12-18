@@ -1,3 +1,16 @@
+/**
+ * Model Product (tabela descrita no init abaixo).
+ *
+ * Produto da loja.
+ * enabled=false é o estado inicial e o produto só aparece nas buscas públicas
+ * quando habilitado, permitindo cadastrar antes de publicar. price é o preço
+ * cheio e price_with_discount o promocional (0 = sem promoção); DECIMAL evita
+ * erro de arredondamento de ponto flutuante em dinheiro. As relações com
+ * categorias, imagens e opções ficam em src/models/index.js.
+ * Cada model é uma fábrica que recebe a instância do Sequelize: assim
+ * src/models/index.js monta todos sobre a mesma conexão e declara as
+ * associações num lugar só.
+ */
 const { DataTypes, Model } = require('sequelize')
 
 module.exports = (sequelize) => {

@@ -1,3 +1,12 @@
+/**
+ * Configuração do banco para o sequelize-cli (migrations e seeders).
+ *
+ * Separada de database.js porque o CLI espera um objeto por ambiente, não uma
+ * instância do Sequelize. O ambiente de teste usa um banco próprio com
+ * sufixo _test para migrations/seeders de teste nunca tocarem nos dados de
+ * desenvolvimento ou produção. Os valores padrão só facilitam o uso local;
+ * em produção tudo vem das variáveis de ambiente.
+ */
 require('dotenv').config()
 
 const common = {
