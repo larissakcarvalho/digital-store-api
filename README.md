@@ -104,26 +104,24 @@ O workflow do GitHub Actions também executa os testes de contrato e persistênc
 
 ### GitHub
 
-O código-fonte do backend está no repositório independente [larissakcarvalho/store-backend-projeto](https://github.com/larissakcarvalho/store-backend-projeto), na branch `main`. O workflow [Backend CI](https://github.com/larissakcarvalho/store-backend-projeto/actions/workflows/backend.yml) instala as dependências, executa os testes, aplica migrations e seed em um MySQL de CI isolado e roda o teste de persistência.
+O código-fonte do backend está no repositório independente [larissakcarvalho/digital-store-api](https://github.com/larissakcarvalho/digital-store-api), na branch `main`. O workflow [Backend CI](https://github.com/larissakcarvalho/digital-store-api/actions/workflows/backend.yml) instala as dependências, executa os testes, aplica migrations e seed em um MySQL de CI isolado e roda o teste de persistência.
 
-Em 6 de novembro de 2026, a CI foi executada manualmente após a atualização e passou: [execução 3](https://github.com/larissakcarvalho/store-backend-projeto/actions/runs/42226274108). Clones locais anteriores à reescrita devem sincronizar a branch com o remoto; se houver alterações locais, faça backup antes de atualizar.
+Em 6 de novembro de 2026, a CI foi executada manualmente após a atualização e passou: [execução 3](https://github.com/larissakcarvalho/digital-store-api/actions/runs/42226274108). Clones locais anteriores à reescrita devem sincronizar a branch com o remoto; se houver alterações locais, faça backup antes de atualizar.
 
-### Vercel e Railway
+### Vercel e TiDB Cloud
 
-O projeto separado do backend foi criado na Vercel, conectado ao repositório GitHub e publicado em [backend-store-projeto.vercel.app](https://backend-store-projeto.vercel.app). A aplicação usa o Express detectado pelo Vercel e configura explicitamente o driver `mysql2` no Sequelize para garantir que ele seja incluído no bundle da função.
+A API está publicada na Vercel, conectada a este repositório, em [backend-store-projeto.vercel.app](https://backend-store-projeto.vercel.app) ([documentação interativa](https://backend-store-projeto.vercel.app/api-docs)). A aplicação usa o Express detectado pela Vercel e configura explicitamente o driver `mysql2` no Sequelize para garantir que ele seja incluído no bundle da função.
 
-O MySQL de produção está hospedado no Railway e acessível pela API por meio do TCP Proxy. As variáveis de conexão e `JWT_SECRET` ficam configuradas no ambiente Production da Vercel; seus valores não devem ser incluídos neste repositório.
+O banco MySQL de produção está hospedado no TiDB Cloud (MySQL gerenciado na nuvem, com conexão segura via TLS). As variáveis de conexão e o `JWT_SECRET` ficam configuradas apenas no ambiente Production da Vercel; nenhum host, usuário, senha ou outro segredo é incluído neste repositório.
 
-As migrations `20261106000000-create-store-tables.js` e `20261106010000-normalize-product-option-values.js` estão registradas em `SequelizeMeta`, e as tabelas da API foram provisionadas no banco de produção. O seed demonstrativo também foi aplicado: 5 categorias, 8 produtos, 8 imagens, 13 vínculos de categoria e 38 valores de opções.
+As migrations estão registradas em `SequelizeMeta` e as tabelas da API foram provisionadas no banco de produção. O seed demonstrativo também foi aplicado: 5 categorias, 8 produtos, 8 imagens, 13 vínculos de categoria e 38 valores de opções.
 
-Em 6 de novembro de 2026, foram validados no domínio de produção:
+Validações no domínio de produção:
 
-- `GET /health` respondeu HTTP 200.
-- `GET /api-docs` respondeu HTTP 200 e serviu o Swagger.
-- `GET /v1/category/search` respondeu HTTP 200 e retornou as 5 categorias do banco.
-- `GET /v1/product/search` respondeu HTTP 200 e retornou os 8 produtos do banco.
-
-O Railway pode cobrar tráfego de rede pública e, na última verificação, a conta indicava crédito limitado. Acompanhe uso e saldo no painel do provedor para evitar interrupções.
+- `GET /health` responde HTTP 200.
+- `GET /api-docs` responde HTTP 200 e serve o Swagger.
+- `GET /v1/category/search` responde HTTP 200 e retorna as 5 categorias do banco.
+- `GET /v1/product/search` responde HTTP 200 e retorna os 8 produtos do banco.
 
 ### Integração do frontend
 
@@ -139,13 +137,14 @@ As variáveis abaixo devem permanecer no ambiente Production da Vercel, nunca no
 
 | Variável no Vercel | Uso |
 |---|---|
-| `DB_HOST` | Host público do TCP Proxy Railway |
-| `DB_PORT` | Porta pública do TCP Proxy Railway |
-| `DB_NAME` | Nome do banco no Railway |
-| `DB_USER` | Usuário do banco no Railway |
-| `DB_PASSWORD` | Senha do banco no Railway |
+| `DB_HOST` | Host do banco MySQL no TiDB Cloud |
+| `DB_PORT` | Porta do banco MySQL no TiDB Cloud |
+| `DB_NAME` | Nome do banco no TiDB Cloud |
+| `DB_USER` | Usuário do banco no TiDB Cloud |
+| `DB_PASSWORD` | Senha do banco no TiDB Cloud |
 | `JWT_SECRET` | Segredo aleatório com pelo menos 32 caracteres |
 | `FRONTEND_URL` | Origem do frontend autorizada por CORS, sem barra final |
+| `DB_SSL` | `true` para exigir TLS na conexão com o TiDB Cloud |
 
 Cadastre e altere os valores diretamente nos painéis dos provedores. Não compartilhe senhas ou segredos em issues, commits ou conversas. Gere o `JWT_SECRET` localmente, por exemplo:
 
@@ -180,7 +179,7 @@ O repositório já inclui a entrada serverless (`api/index.js`) e o `vercel.json
 que direciona todas as rotas para o app Express. Para o domínio responder JSON
 (em vez de HTML), confira no painel da Vercel:
 
-1. O projeto `store-backend-projeto` deve estar conectado a **este** repositório
+1. O projeto `backend-store-projeto` deve estar conectado a **este** repositório
    (`digital-store-api`), com Root Directory na raiz do repositório e sem
    preset de framework de frontend (Framework Preset: Other).
 2. Configure as variáveis de ambiente de produção: `DB_HOST`, `DB_PORT`,
