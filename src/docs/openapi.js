@@ -1,3 +1,13 @@
+/**
+ * Especificação OpenAPI 3 da API, servida em /api-docs (Swagger UI) e
+ * /api-docs.json.
+ *
+ * É um objeto comum, mantido à mão junto das rotas: ao mudar um endpoint,
+ * atualize aqui também, porque é esta especificação que quem consome a API
+ * lê para saber parâmetros, corpos e respostas. Os schemas de atualização
+ * usam minProperties: 1 para documentar que corpo vazio é rejeitado, e o
+ * esquema bearerAuth marca as rotas que exigem token JWT.
+ */
 module.exports = {
   openapi: '3.0.3',
   info: {
@@ -6,6 +16,7 @@ module.exports = {
     description: 'API REST de usuários, categorias e produtos da Digital Store.',
   },
   servers: [{ url: 'http://localhost:3000' }],
+  // Peças reutilizáveis: autenticação, parâmetro id e schemas de corpo.
   components: {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
@@ -102,6 +113,7 @@ module.exports = {
       },
     },
   },
+  // Um bloco por caminho, espelhando src/routes/*.js.
   paths: {
     '/health': {
       get: { summary: 'Verifica a disponibilidade da API', responses: { 200: { description: 'API disponível' } } },

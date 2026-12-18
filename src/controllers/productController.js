@@ -1,3 +1,17 @@
+/**
+ * Controller de produtos: busca pública filtrada e escrita autenticada.
+ *
+ * É o controller mais complexo porque produto é um agregado: além dos campos
+ * próprios, ele carrega categorias (muitos-para-muitos), imagens e opções
+ * com valores. As escritas rodam em transação para produto, vínculos,
+ * imagens e opções entrarem juntos ou não entrarem; arquivos de imagem
+ * gravados no caminho são apagados se a transação falhar.
+ *
+ * Leitura pública só enxerga produto habilitado (enabled=true): cadastrar
+ * desabilitado é a forma de preparar um produto sem publicar. A resposta é
+ * montada por serializeProduct num formato estável, independente de como o
+ * Sequelize devolve as associações.
+ */
 const { Op } = require('sequelize')
 const {
   Category,
@@ -12,10 +26,17 @@ const asyncHandler = require('../utils/asyncHandler')
 const { parsePagination } = require('../utils/pagination')
 const { prepareImages, removePreparedImages } = require('../services/imageStorage')
 
+// Campos do produto que o parâmetro fields pode pedir na busca (além de
+// category_ids, images e options, tratados na serialização). Lista fechada
+// para o cliente não montar consulta arbitrária nem expor coluna interna.
 const productFields = [
   'id', 'enabled', 'name', 'slug', 'use_in_menu', 'stock', 'description',
   'price', 'price_with_discount', 'created_at', 'updated_at',
 ]
+// Associações sempre carregadas junto do produto, para a resposta vir
+// completa numa consulta só. through sem atributos esconde as colunas da
+// tabela de junção; os valores das opções vêm separados (separate) e
+// ordenados por id para a ordem de exibição ser a ordem cadastrada.
 const associations = [
   { model: Category, as: 'categories', through: { attributes: [] } },
   { model: ProductImage, as: 'images' },
@@ -32,12 +53,21 @@ const associations = [
   },
 ]
 
+/**
+ * Converte o id da URL para inteiro positivo ou rejeita com 400.
+ */
 function parseId(value) {
   const id = Number(value)
   if (!Number.isInteger(id) || id < 1) throw new AppError('ID inválido.')
   return id
 }
 
+/**
+ * Valida id referenciado no corpo/query (categoria, imagem, opção).
+ *
+ * Aceita número ou texto numérico porque ids chegam dos dois jeitos (JSON e
+ * query string); qualquer outra coisa é 400 indicando o campo culpado.
+ */
 function parseReferenceId(value, field) {
   if (
     !['number', 'string'].includes(typeof value)
@@ -50,6 +80,10 @@ function parseReferenceId(value, field) {
   return Number(value)
 }
 
+/**
+ * Valida número não negativo (preços), aceitando texto numérico.
+ * Rejeita vazio, texto não numérico e negativo antes de chegar ao banco.
+ */
 function parseNonNegativeNumber(value, field) {
   if (
     !['number', 'string'].includes(typeof value)
@@ -62,6 +96,11 @@ function parseNonNegativeNumber(value, field) {
   return Number(value)
 }
 
+/**
+ * Valida lista de ids e remove duplicados, preservando a ordem.
+ * Duplicado em category_ids, por exemplo, não deve virar vínculo repetido
+ * nem fazer a conferência de existência falhar.
+ */
 function parseIds(value, field) {
   if (!Array.isArray(value)) {
     throw new AppError(`O campo ${field} deve ser uma lista de IDs válidos.`)
@@ -69,6 +108,10 @@ function parseIds(value, field) {
   return [...new Set(value.map((id) => parseReferenceId(id, field)))]
 }
 
+/**
+ * Normaliza o radius da opção para inteiro de pixels.
+ * Aceita o formato do projeto-base ("3px") além do número puro; ausente é 0.
+ */
 function parseRadius(radius) {
   if (radius === undefined) return 0
   if (!['number', 'string'].includes(typeof radius) || String(radius).trim() === '') {
@@ -79,6 +122,16 @@ function parseRadius(radius) {
   return parsed
 }
 
+/**
+ * Valida e normaliza as opções enviadas (tamanho, cor etc.).
+ *
+ * Três intenções possíveis por item: deleted=true remove a opção existente;
+ * item com id em atualização parcial altera só os campos enviados; item sem
+ * id cria opção nova, exigindo título e ao menos um valor. values e o alias
+ * value são aceitos por compatibilidade; valores repetidos são deduplicados
+ * e limitados a 255 caracteres, o tamanho da coluna. Atualização sem nenhum
+ * campo é erro, para não fingir que alterou algo.
+ */
 function normalizeOptions(options, partial = false) {
   if (options === undefined) return undefined
   if (!Array.isArray(options)) throw new AppError('O campo options deve ser uma lista.')
@@ -144,6 +197,13 @@ function normalizeOptions(options, partial = false) {
   })
 }
 
+/**
+ * Valida e normaliza as imagens enviadas.
+ *
+ * deleted=true remove; item só com id mantém a imagem como está; item com
+ * content é imagem nova ou substituta, cujo conteúdo (URL, caminho ou
+ * base64) é tratado depois por imageStorage.prepareImages.
+ */
 function normalizeImages(images) {
   if (images === undefined) return undefined
   if (!Array.isArray(images)) throw new AppError('O campo images deve ser uma lista.')
@@ -171,6 +231,15 @@ function normalizeImages(images) {
   })
 }
 
+/**
+ * Valida e normaliza o corpo de criação/atualização de produto.
+ *
+ * Na criação, name, slug e price são obrigatórios e os demais campos ganham
+ * padrão seguro (desabilitado, estoque 0, sem desconto, sem categorias). Na
+ * atualização parcial, campo ausente significa "não mexer" — inclusive
+ * category_ids/images/options, que só são sincronizados quando enviados.
+ * Só campos conhecidos são devolvidos: campo extra no corpo nunca é gravado.
+ */
 function validateProduct(body, partial = false) {
   const values = {}
   const required = ['name', 'slug', 'price']
@@ -232,6 +301,10 @@ function validateProduct(body, partial = false) {
   return values
 }
 
+/**
+ * Forma pública de uma opção: valores como lista simples de textos,
+ * na ordem cadastrada, sem expor a tabela de valores.
+ */
 function serializeOption(option) {
   return {
     id: option.id,
@@ -243,6 +316,14 @@ function serializeOption(option) {
   }
 }
 
+/**
+ * Forma pública do produto, no contrato que o frontend consome.
+ *
+ * Preços DECIMAL do MySQL chegam como texto e são convertidos para número;
+ * categorias viram só os ids; imagens desabilitadas ficam de fora e cada
+ * imagem expõe content (o caminho/URL), não a coluna path. Com fields, a
+ * resposta traz só os campos pedidos (validados contra a lista permitida).
+ */
 function serializeProduct(product, fields) {
   const data = product.toJSON()
   const result = {
@@ -271,6 +352,14 @@ function serializeProduct(product, fields) {
   return Object.fromEntries(fields.map((field) => [field, result[field]]))
 }
 
+/**
+ * Sincroniza filhos simples do produto (imagens) dentro da transação.
+ *
+ * Item com id precisa pertencer a este produto — id de outro produto é erro,
+ * para ninguém alterar imagem alheia chutando ids. Item sem id é criado;
+ * deleted=true remove. Filhos não mencionados são preservados: a atualização
+ * é parcial também nas listas.
+ */
 async function syncChildren(model, productId, items, transaction, fields) {
   if (!items) return
   const current = await model.findAll({ where: { product_id: productId }, transaction })
@@ -289,6 +378,15 @@ async function syncChildren(model, productId, items, transaction, fields) {
   }
 }
 
+/**
+ * Sincroniza opções e seus valores dentro da transação.
+ *
+ * Mantém as duas representações dos valores em dia: o texto separado por
+ * vírgula em product_options.values (compatibilidade) e as linhas de
+ * product_option_values (onde a busca filtra). Ao trocar os valores, as
+ * linhas antigas são apagadas e recriadas na nova ordem. Mesma regra de
+ * posse do syncChildren: opção de outro produto é erro.
+ */
 async function syncOptions(productId, options, transaction) {
   if (!options) return
   const current = await ProductOption.findAll({ where: { product_id: productId }, transaction })
@@ -329,6 +427,15 @@ async function syncOptions(productId, options, transaction) {
   }
 }
 
+/**
+ * GET /v1/product/search — busca pública paginada de produtos habilitados.
+ *
+ * Filtros combináveis: match (texto em nome/descrição), price-range
+ * (mínimo-máximo), category_ids (produto em qualquer uma delas) e
+ * option[ID]=valor1,valor2 para filtrar por valores de uma opção; vários
+ * filtros de opção diferentes se combinam com E (o produto precisa atender
+ * a todos), enquanto valores do mesmo filtro se combinam com OU.
+ */
 exports.search = asyncHandler(async (req, res) => {
   const { limit, page, offset } = parsePagination(req.query)
   const where = { enabled: true }
@@ -355,6 +462,9 @@ exports.search = asyncHandler(async (req, res) => {
     include[0].required = true
   }
 
+  // Os filtros de opção podem chegar em formatos diferentes conforme o
+  // cliente monta a query (option[10]=P literal, option como lista ou como
+  // objeto): aqui todos são reduzidos a pares [idDaOpção, valores].
   const optionFilterEntries = Object.entries(req.query).flatMap(([key, rawValues]) => {
     const literalMatch = key.match(/^option\[(\d+)\]$/)
     if (literalMatch) return [[literalMatch[1], rawValues]]
@@ -381,6 +491,10 @@ exports.search = asyncHandler(async (req, res) => {
       }
       return { optionId, values }
     })
+  // Cada filtro de opção vira uma subconsulta de ids de produto que têm
+  // aquela opção com um dos valores pedidos. Os valores passam por
+  // sequelize.escape e o id já foi validado como inteiro, então montar o
+  // literal não abre brecha de injeção de SQL.
   if (optionFilters.length) {
     where[Op.and] = optionFilters.map(({ optionId, values }) => {
       const escapedValues = values.map((value) => sequelize.escape(value)).join(', ')
@@ -402,6 +516,9 @@ exports.search = asyncHandler(async (req, res) => {
   const result = await Product.findAndCountAll({
     where,
     include,
+    // distinct porque os JOINs com categorias/imagens/opções multiplicam
+    // linhas: sem ele, total e paginação contariam o mesmo produto várias
+    // vezes.
     distinct: true,
     limit: limit === -1 ? undefined : limit,
     offset,
@@ -415,6 +532,10 @@ exports.search = asyncHandler(async (req, res) => {
   })
 })
 
+/**
+ * GET /v1/product/:id — detalhe público; produto desabilitado responde 404,
+ * como se não existisse, para não vazar cadastro ainda não publicado.
+ */
 exports.show = asyncHandler(async (req, res) => {
   const product = await Product.findOne({
     where: { id: parseId(req.params.id), enabled: true },
@@ -424,6 +545,15 @@ exports.show = asyncHandler(async (req, res) => {
   return res.status(200).json(serializeProduct(product))
 })
 
+/**
+ * POST /v1/product — cria produto completo (autenticado), responde 201.
+ *
+ * Fluxo: valida, prepara as imagens (grava base64 em disco), e dentro de uma
+ * transação cria o produto, confere se todas as categorias existem, vincula
+ * categorias, imagens e opções e relê o produto montado para responder.
+ * Qualquer falha desfaz a transação e apaga os arquivos recém-gravados,
+ * para não sobrar produto pela metade nem imagem órfã.
+ */
 exports.create = asyncHandler(async (req, res) => {
   const values = validateProduct(req.body)
   let preparedImages = { images: values.images, createdFiles: [] }
@@ -455,6 +585,15 @@ exports.create = asyncHandler(async (req, res) => {
   }
 })
 
+/**
+ * PUT /v1/product/:id — atualização parcial (autenticado), responde 204.
+ *
+ * Só mexe no que foi enviado: campos próprios, categorias (a lista enviada
+ * substitui os vínculos), imagens e opções (sincronizadas por id, com
+ * deleted para remover). Corpo sem nada para atualizar é erro. Mesma
+ * disciplina transacional da criação, incluindo apagar arquivos novos se
+ * algo falhar.
+ */
 exports.update = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id)
   const values = validateProduct(req.body, true)
@@ -499,6 +638,10 @@ exports.update = asyncHandler(async (req, res) => {
   }
 })
 
+/**
+ * DELETE /v1/product/:id — remove o produto (autenticado), responde 204.
+ * Imagens, opções, valores e vínculos somem junto pelo CASCADE do banco.
+ */
 exports.remove = asyncHandler(async (req, res) => {
   const product = await Product.findByPk(parseId(req.params.id))
   if (!product) throw new AppError('Produto não encontrado.', 404)

@@ -1,3 +1,12 @@
+/**
+ * Testes de comportamento da API sem banco de verdade.
+ *
+ * As variáveis de ambiente são definidas antes de importar o app para a
+ * conexão nascer apontando para o banco de teste. Onde a rota consultaria o
+ * banco, o método do model é substituído por mock (jest.spyOn): o objetivo
+ * aqui é o contrato HTTP (status, corpo, validação antes da consulta), e a
+ * persistência real é coberta em persistence.test.js.
+ */
 process.env.DB_NAME = process.env.DB_NAME || 'digital_store_test'
 process.env.DB_USER = process.env.DB_USER || 'root'
 process.env.DB_PASSWORD = process.env.DB_PASSWORD || ''
@@ -9,6 +18,7 @@ const { Op } = require('sequelize')
 const app = require('../src/app')
 const { Category, Product } = require('../src/models')
 
+// afterEach restaura os mocks para um teste não influenciar o seguinte.
 describe('API básica', () => {
   afterEach(() => jest.restoreAllMocks())
 

@@ -1,3 +1,9 @@
+/**
+ * Servidor HTTP para execução local/tradicional (npm start, npm run dev).
+ *
+ * Na Vercel quem recebe as requisições é api/index.js; aqui o processo abre
+ * a porta, confere a configuração mínima e só então aceita tráfego.
+ */
 require('dotenv').config()
 
 const app = require('./app')
@@ -5,6 +11,14 @@ const { sequelize } = require('./models')
 
 const port = Number(process.env.PORT || 3000)
 
+/**
+ * Sobe a API falhando cedo se a configuração estiver errada.
+ *
+ * JWT_SECRET curto ou ausente derruba a subida porque assinar tokens com
+ * segredo fraco comprometeria a autenticação inteira. A conexão com o banco
+ * é testada (authenticate) antes do listen para o processo não parecer
+ * saudável sem conseguir responder às rotas que usam o banco.
+ */
 async function start() {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
     throw new Error('JWT_SECRET deve estar definido e conter pelo menos 32 caracteres.')
@@ -14,6 +28,9 @@ async function start() {
     console.log(`Digital Store API disponível em http://localhost:${port}`)
   })
 
+  // Encerramento gracioso em Ctrl+C (SIGINT) e parada do provedor (SIGTERM):
+  // para de aceitar requisições, fecha a conexão com o banco e só então sai,
+  // em vez de cortar requisições no meio.
   const shutdown = async () => {
     server.close(async () => {
       await sequelize.close()

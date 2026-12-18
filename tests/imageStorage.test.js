@@ -1,3 +1,10 @@
+/**
+ * Testes do armazenamento de imagens (src/services/imageStorage.js).
+ *
+ * Conferem o caminho feliz (base64 válido é gravado e servido em /media) e a
+ * rejeição de conteúdo que não corresponde ao tipo declarado. O arquivo
+ * criado no teste é removido no finally para não sujar uploads/.
+ */
 process.env.DB_NAME = process.env.DB_NAME || 'digital_store_test'
 process.env.DB_USER = process.env.DB_USER || 'root'
 process.env.DB_PASSWORD = process.env.DB_PASSWORD || ''

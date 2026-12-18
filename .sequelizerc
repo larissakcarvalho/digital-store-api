@@ -1,3 +1,11 @@
+/**
+ * Caminhos usados pelo sequelize-cli (migrations e seeders).
+ *
+ * Sem este arquivo, o CLI procuraria config/, models/, seeders/ e migrations/
+ * na raiz; aqui ele é apontado para a estrutura real do projeto em src/.
+ * Os caminhos são resolvidos a partir da raiz do repositório, de onde os
+ * scripts npm (db:migrate, db:seed) são executados.
+ */
 const path = require('node:path')
 
 module.exports = {

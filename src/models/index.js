@@ -1,3 +1,13 @@
+/**
+ * Ponto único de montagem dos models e das associações.
+ *
+ * Instancia todos os models sobre a mesma conexão e declara as relações:
+ * produto↔categoria muitos-para-muitos (via ProductCategory), produto com
+ * várias imagens e opções, e opção com vários valores. onDelete CASCADE nas
+ * imagens/opções/valores faz remover o produto limpar seus filhos no banco,
+ * sem deixar registros órfãos. Controllers e middleware importam daqui, e
+ * não dos arquivos individuais, para as associações já virem prontas.
+ */
 const sequelize = require('../config/database')
 
 const User = require('./User')(sequelize)

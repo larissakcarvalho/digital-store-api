@@ -1,3 +1,18 @@
+/**
+ * Migration inicial: cria todas as tabelas da loja.
+ *
+ * Migrations são o histórico versionado do banco: rodam uma vez, na ordem do
+ * nome, e o Sequelize registra as aplicadas. Por isso esta migration não deve
+ * ser editada depois de aplicada em algum ambiente — mudança de schema se faz
+ * com uma migration nova (como a seguinte, que normaliza os valores das
+ * opções). O down desfaz na ordem inversa, respeitando as chaves
+ * estrangeiras: filhos antes dos pais.
+ *
+ * Decisões de schema: e-mail, nomes e slugs únicos onde a regra pede;
+ * imagens/opções/vínculos com CASCADE para sumirem junto do produto;
+ * categoria vinculada a produto com RESTRICT, para não apagar categoria em
+ * uso sem perceber.
+ */
 'use strict'
 
 module.exports = {
