@@ -28,6 +28,10 @@ const app = express()
 // opção da busca de produtos (option[ID]=valor) são interpretados à mão no
 // controller, com validação própria, em vez de confiar no parser estendido.
 app.set('query parser', 'simple')
+// Atrás do proxy da Vercel, req.ip só é o IP de quem chamou (e não o do
+// proxy, igual para todo mundo) com trust proxy ligado: é esse IP que o
+// rate limit de cadastro/login conta. Um salto só, o da plataforma.
+app.set('trust proxy', 1)
 // Origens autorizadas no CORS, vindas de FRONTEND_URL (lista separada por
 // vírgula) para o mesmo código servir o frontend local e o publicado sem
 // liberar qualquer site. Requisições sem Origin (curl, testes, servidor a
