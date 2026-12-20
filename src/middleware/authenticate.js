@@ -10,6 +10,7 @@
 const jwt = require('jsonwebtoken')
 const { User } = require('../models')
 const AppError = require('../utils/AppError')
+const { getJwtSecret } = require('../utils/jwtSecret')
 
 module.exports = async function authenticate(req, res, next) {
   const authorization = req.get('authorization')
@@ -21,11 +22,21 @@ module.exports = async function authenticate(req, res, next) {
     return next(new AppError('Token de autenticação ausente ou inválido.', 401))
   }
 
+  // getJwtSecret valida o segredo também no serverless: segredo fraco ou de
+  // exemplo é erro de configuração (500), nunca token aceito. Fica fora do
+  // try abaixo para não ser confundido com token inválido (401).
+  let secret
+  try {
+    secret = getJwtSecret()
+  } catch (error) {
+    return next(error)
+  }
+
   let payload
   try {
   // verify confere assinatura e expiração; o id do usuário viaja no subject
   // (sub) do token, definido na emissão em userController.createToken.
-    payload = jwt.verify(token, process.env.JWT_SECRET)
+    payload = jwt.verify(token, secret)
   } catch {
     return next(new AppError('Token de autenticação inválido ou expirado.', 401))
   }

@@ -59,18 +59,18 @@ API REST da loja demonstrativa, organizada em rotas, controllers, models e middl
 | GET | `/health` | Público | Verificação de disponibilidade |
 | POST | `/v1/user` | Público | Cadastro; requer `firstname`, `surname`, `email`, `password` e `confirmPassword` |
 | POST | `/v1/user/token` | Público | Login e geração de JWT |
-| GET | `/v1/user/:id` | Público | Consulta usuário sem expor a senha |
+| GET | `/v1/user/:id` | JWT (próprio ou admin) | Consulta usuário sem expor a senha |
 | PUT, DELETE | `/v1/user/:id` | JWT | Altera ou remove o próprio usuário |
 | GET | `/v1/category/search` | Público | Lista categorias com paginação e filtros |
 | GET | `/v1/category/:id` | Público | Consulta categoria |
-| POST | `/v1/category` | JWT | Cria categoria |
-| PUT, DELETE | `/v1/category/:id` | JWT | Altera ou remove categoria |
+| POST | `/v1/category` | JWT admin | Cria categoria |
+| PUT, DELETE | `/v1/category/:id` | JWT admin | Altera ou remove categoria |
 | GET | `/v1/product/search` | Público | Lista produtos habilitados com filtros |
 | GET | `/v1/product/:id` | Público | Consulta produto habilitado |
-| POST | `/v1/product` | JWT | Cria produto |
-| PUT, DELETE | `/v1/product/:id` | JWT | Altera ou remove produto |
+| POST | `/v1/product` | JWT admin | Cria produto |
+| PUT, DELETE | `/v1/product/:id` | JWT admin | Altera ou remove produto |
 
-Nas rotas protegidas, envie o JWT obtido no login no cabeçalho `Authorization`, usando o esquema Bearer. O cadastro e o login são as únicas operações de escrita públicas.
+Nas rotas protegidas, envie o JWT obtido no login no cabeçalho `Authorization`, usando o esquema Bearer. O cadastro e o login são as únicas operações de escrita públicas, e têm limite de tentativas por IP. Escrever no catálogo (produtos e categorias) exige ser administrador: os e-mails administradores ficam na variável `ADMIN_EMAILS` (separados por vírgula); sem ela, ninguém escreve. Estar cadastrado e logado não dá esse poder.
 
 As buscas de categorias e produtos aceitam `limit` (padrão 12; `-1` para todos), `page` (padrão 1) e `fields`. Produtos aceitam também `match`, `category_ids`, `price-range` (por exemplo `100-200`) e filtros `option[ID]` (por exemplo, `option[45]=GG,PP`). É possível combinar filtros de opções com IDs diferentes; cada opção filtrada precisa corresponder ao produto. Para manter compatibilidade com o escopo, `product_options.values` armazena os valores separados por vírgulas; uma tabela auxiliar indexada mantém os filtros eficientes. As duas representações são atualizadas na mesma transação. As respostas de busca usam `{ data, total, limit, page }`.
 
@@ -142,7 +142,8 @@ As variáveis abaixo devem permanecer no ambiente Production da Vercel, nunca no
 | `DB_NAME` | Nome do banco no TiDB Cloud |
 | `DB_USER` | Usuário do banco no TiDB Cloud |
 | `DB_PASSWORD` | Senha do banco no TiDB Cloud |
-| `JWT_SECRET` | Segredo aleatório com pelo menos 32 caracteres |
+| `JWT_SECRET` | Segredo aleatório com pelo menos 32 caracteres (valor de exemplo é recusado) |
+| `ADMIN_EMAILS` | E-mails administradores, separados por vírgula; só eles escrevem no catálogo |
 | `FRONTEND_URL` | Origem do frontend autorizada por CORS, sem barra final |
 | `DB_SSL` | `true` para exigir TLS na conexão com o TiDB Cloud |
 

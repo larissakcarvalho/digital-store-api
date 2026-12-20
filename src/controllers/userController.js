@@ -11,6 +11,8 @@ const jwt = require('jsonwebtoken')
 const { User } = require('../models')
 const AppError = require('../utils/AppError')
 const asyncHandler = require('../utils/asyncHandler')
+const { getJwtSecret } = require('../utils/jwtSecret')
+const { isAdminEmail } = require('../utils/admin')
 
 /**
  * Exige texto não vazio e devolve já sem espaços das pontas.
@@ -78,7 +80,7 @@ exports.createToken = asyncHandler(async (req, res) => {
     throw new AppError('E-mail ou senha inválidos.', 401)
   }
 
-  const token = jwt.sign({}, process.env.JWT_SECRET, {
+  const token = jwt.sign({}, getJwtSecret(), {
     subject: String(user.id),
     expiresIn: process.env.JWT_EXPIRES_IN || '1d',
   })
@@ -86,10 +88,18 @@ exports.createToken = asyncHandler(async (req, res) => {
 })
 
 /**
- * GET /v1/user/:id — perfil público do usuário (sem senha, via toJSON).
+ * GET /v1/user/:id — perfil do usuário (sem senha, via toJSON).
+ *
+ * Exige autenticação (na rota) e só o próprio usuário ou um administrador
+ * enxerga o perfil: id é sequencial, então perfil público viraria lista de
+ * nomes e e-mails de todos os cadastrados para quem variasse o número.
  */
 exports.show = asyncHandler(async (req, res) => {
-  const user = await User.findByPk(parseId(req.params.id))
+  const id = parseId(req.params.id)
+  if (Number(req.user.id) !== id && !isAdminEmail(req.user.email)) {
+    throw new AppError('Você não pode consultar este usuário.', 403)
+  }
+  const user = await User.findByPk(id)
   if (!user) throw new AppError('Usuário não encontrado.', 404)
   return res.status(200).json(user)
 })

@@ -143,6 +143,7 @@ module.exports = {
           201: { description: 'Usuário criado' },
           400: { description: 'Dados inválidos' },
           409: { description: 'E-mail já cadastrado' },
+          429: { description: 'Muitos cadastros a partir deste endereço' },
         },
       },
     },
@@ -156,11 +157,12 @@ module.exports = {
         responses: {
           200: { description: 'Token gerado' },
           401: { description: 'Credenciais inválidas' },
+          429: { description: 'Muitas tentativas de login' },
         },
       },
     },
     '/v1/user/{id}': {
-      get: { summary: 'Consulta usuário por ID', parameters: [{ $ref: '#/components/parameters/id' }], responses: { 200: { description: 'Usuário encontrado' }, 404: { description: 'Não encontrado' } } },
+      get: { summary: 'Consulta o próprio usuário (ou qualquer um, se admin)', security: [{ bearerAuth: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { 200: { description: 'Usuário encontrado' }, 401: { description: 'Não autenticado' }, 403: { description: 'Sem permissão' }, 404: { description: 'Não encontrado' } } },
       put: {
         summary: 'Atualiza o próprio usuário',
         security: [{ bearerAuth: [] }],
@@ -198,7 +200,7 @@ module.exports = {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/Category' } } },
         },
-        responses: { 201: { description: 'Categoria criada' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' } },
+        responses: { 201: { description: 'Categoria criada' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' }, 403: { description: 'Somente administradores' } },
       },
     },
     '/v1/category/{id}': {
@@ -211,9 +213,9 @@ module.exports = {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/CategoryUpdate' } } },
         },
-        responses: { 204: { description: 'Atualizada' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' }, 404: { description: 'Não encontrada' } },
+        responses: { 204: { description: 'Atualizada' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' }, 403: { description: 'Somente administradores' }, 404: { description: 'Não encontrada' } },
       },
-      delete: { summary: 'Remove categoria', security: [{ bearerAuth: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { 204: { description: 'Removida' }, 401: { description: 'Não autenticado' }, 409: { description: 'Categoria associada a produtos' } } },
+      delete: { summary: 'Remove categoria', security: [{ bearerAuth: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { 204: { description: 'Removida' }, 401: { description: 'Não autenticado' }, 403: { description: 'Somente administradores' }, 409: { description: 'Categoria associada a produtos' } } },
     },
     '/v1/product/search': {
       get: {
@@ -235,7 +237,7 @@ module.exports = {
         summary: 'Cria produto',
         security: [{ bearerAuth: [] }],
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/Product' } } } },
-        responses: { 201: { description: 'Produto criado' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' } },
+        responses: { 201: { description: 'Produto criado' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' }, 403: { description: 'Somente administradores' } },
       },
     },
     '/v1/product/{id}': {
@@ -248,9 +250,9 @@ module.exports = {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/ProductUpdate' } } },
         },
-        responses: { 204: { description: 'Atualizado' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' }, 404: { description: 'Não encontrado' } },
+        responses: { 204: { description: 'Atualizado' }, 400: { description: 'Dados inválidos' }, 401: { description: 'Não autenticado' }, 403: { description: 'Somente administradores' }, 404: { description: 'Não encontrado' } },
       },
-      delete: { summary: 'Remove produto', security: [{ bearerAuth: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { 204: { description: 'Removido' }, 401: { description: 'Não autenticado' }, 404: { description: 'Não encontrado' } } },
+      delete: { summary: 'Remove produto', security: [{ bearerAuth: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { 204: { description: 'Removido' }, 401: { description: 'Não autenticado' }, 403: { description: 'Somente administradores' }, 404: { description: 'Não encontrado' } } },
     },
   },
 }
