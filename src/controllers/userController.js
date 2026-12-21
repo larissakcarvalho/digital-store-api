@@ -59,6 +59,11 @@ exports.create = asyncHandler(async (req, res) => {
   if (Buffer.byteLength(password, 'utf8') > 72) throw new AppError('A senha não pode exceder 72 bytes.')
   if (password !== confirmPassword) throw new AppError('As senhas não conferem.')
 
+  // Confere a configuração de autenticação antes de gravar: sem um
+  // JWT_SECRET válido, a conta nasceria mas o login automático seguinte
+  // falharia com 500, deixando a pessoa cadastrada sem conseguir entrar.
+  getJwtSecret()
+
   const user = await User.create({ firstname, surname, email, password })
   return res.status(201).json(user)
 })

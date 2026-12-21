@@ -174,3 +174,28 @@ describe('validação do JWT_SECRET', () => {
     expect(() => getJwtSecret()).toThrow(/JWT_SECRET/)
   })
 })
+
+describe('cadastro com autenticação mal configurada', () => {
+  const original = process.env.JWT_SECRET
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+    process.env.JWT_SECRET = original
+  })
+
+  test('não cria a conta se o JWT_SECRET estiver inválido', async () => {
+    const criar = jest.spyOn(User, 'create')
+    process.env.JWT_SECRET = 'curto'
+
+    const resposta = await request(app).post('/v1/user').send({
+      firstname: 'Ana',
+      surname: 'Teste',
+      email: 'ana@exemplo.com',
+      password: 'senha-segura',
+      confirmPassword: 'senha-segura',
+    })
+
+    expect(resposta.status).toBe(500)
+    expect(criar).not.toHaveBeenCalled()
+  })
+})
