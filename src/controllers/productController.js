@@ -24,7 +24,13 @@ const {
 const AppError = require('../utils/AppError')
 const asyncHandler = require('../utils/asyncHandler')
 const { parsePagination } = require('../utils/pagination')
-const { prepareImages, removePreparedImages } = require('../services/imageStorage')
+const { prepareImages, removePreparedImages, removeStoredImages } = require('../services/imageStorage')
+
+// Tetos de validação: sem eles, valor fora do DECIMAL(10,2)/INT virava erro
+// de banco (500) e um admin criava milhares de linhas numa transação só.
+const MAX_PRICE = 99999999.99
+const MAX_STOCK = 1000000
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 // Campos do produto que o parâmetro fields pode pedir na busca (além de
 // category_ids, images e options, tratados na serialização). Lista fechada
@@ -84,14 +90,15 @@ function parseReferenceId(value, field) {
  * Valida número não negativo (preços), aceitando texto numérico.
  * Rejeita vazio, texto não numérico e negativo antes de chegar ao banco.
  */
-function parseNonNegativeNumber(value, field) {
+function parseNonNegativeNumber(value, field, max = MAX_PRICE) {
   if (
     !['number', 'string'].includes(typeof value)
     || String(value).trim() === ''
     || !Number.isFinite(Number(value))
     || Number(value) < 0
+    || Number(value) > max
   ) {
-    throw new AppError(`O campo ${field} deve ser um número não negativo.`)
+    throw new AppError(`O campo ${field} deve ser um número entre 0 e ${max}.`)
   }
   return Number(value)
 }
@@ -102,7 +109,7 @@ function parseNonNegativeNumber(value, field) {
  * nem fazer a conferência de existência falhar.
  */
 function parseIds(value, field) {
-  if (!Array.isArray(value)) {
+  if (!Array.isArray(value) || value.length > 50) {
     throw new AppError(`O campo ${field} deve ser uma lista de IDs válidos.`)
   }
   return [...new Set(value.map((id) => parseReferenceId(id, field)))]
@@ -118,7 +125,7 @@ function parseRadius(radius) {
     throw new AppError('O radius deve ser um inteiro não negativo.')
   }
   const parsed = Number(String(radius).replace(/px$/i, ''))
-  if (!Number.isInteger(parsed) || parsed < 0) throw new AppError('O radius deve ser um inteiro não negativo.')
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 1000) throw new AppError('O radius deve ser um inteiro entre 0 e 1000.')
   return parsed
 }
 
@@ -134,7 +141,7 @@ function parseRadius(radius) {
  */
 function normalizeOptions(options, partial = false) {
   if (options === undefined) return undefined
-  if (!Array.isArray(options)) throw new AppError('O campo options deve ser uma lista.')
+  if (!Array.isArray(options) || options.length > 20) throw new AppError('O campo options deve ser uma lista de até 20 itens.')
 
   return options.map((option) => {
     if (option?.deleted === true) {
@@ -161,8 +168,8 @@ function normalizeOptions(options, partial = false) {
         if (!Array.isArray(values) || !values.length || values.some((value) => typeof value !== 'string' || !value.trim())) {
           throw new AppError('Os valores da opção devem ser uma lista de textos.')
         }
-        if (values.some((value) => value.trim().length > 255)) {
-          throw new AppError('Cada valor da opção deve ter no máximo 255 caracteres.')
+        if (values.length > 100 || values.some((value) => value.trim().length > 255)) {
+          throw new AppError('Cada opção aceita até 100 valores de até 255 caracteres.')
         }
         updates.values = [...new Set(values.map((value) => value.trim()))]
       }
@@ -177,8 +184,8 @@ function normalizeOptions(options, partial = false) {
     if (!Array.isArray(values) || !values.length || values.some((value) => typeof value !== 'string' || !value.trim())) {
       throw new AppError(`A opção ${option.title} precisa conter uma lista de valores.`)
     }
-    if (values.some((value) => value.trim().length > 255)) {
-      throw new AppError('Cada valor da opção deve ter no máximo 255 caracteres.')
+    if (values.length > 100 || values.some((value) => value.trim().length > 255)) {
+      throw new AppError('Cada opção aceita até 100 valores de até 255 caracteres.')
     }
     const shape = option.shape || 'square'
     const type = option.type || 'text'
@@ -206,7 +213,7 @@ function normalizeOptions(options, partial = false) {
  */
 function normalizeImages(images) {
   if (images === undefined) return undefined
-  if (!Array.isArray(images)) throw new AppError('O campo images deve ser uma lista.')
+  if (!Array.isArray(images) || images.length > 20) throw new AppError('O campo images deve ser uma lista de até 20 itens.')
   return images.map((image) => {
     if (!image || typeof image !== 'object') throw new AppError('Cada imagem deve ser um objeto válido.')
     if (image.deleted === true) {
@@ -257,6 +264,9 @@ function validateProduct(body, partial = false) {
   if (values.name?.length > 160 || values.slug?.length > 180) {
     throw new AppError('Nome ou slug excede o tamanho máximo permitido.')
   }
+  if (values.slug !== undefined && !SLUG_PATTERN.test(values.slug)) {
+    throw new AppError('O slug deve usar letras minúsculas, números e hífens.')
+  }
 
   for (const field of ['enabled', 'use_in_menu']) {
     if (body[field] !== undefined) {
@@ -273,8 +283,9 @@ function validateProduct(body, partial = false) {
       || String(body.stock).trim() === ''
       || !Number.isInteger(Number(body.stock))
       || Number(body.stock) < 0
+      || Number(body.stock) > MAX_STOCK
     ) {
-      throw new AppError('O campo stock deve ser um inteiro não negativo.')
+      throw new AppError(`O campo stock deve ser um inteiro entre 0 e ${MAX_STOCK}.`)
     }
     values.stock = Number(body.stock)
   } else if (!partial) {
@@ -282,7 +293,9 @@ function validateProduct(body, partial = false) {
   }
 
   if (body.description !== undefined) {
-    if (typeof body.description !== 'string') throw new AppError('O campo description deve ser texto.')
+    if (typeof body.description !== 'string' || body.description.length > 5000) {
+      throw new AppError('O campo description deve ser texto de até 5000 caracteres.')
+    }
     values.description = body.description
   } else if (!partial) {
     values.description = null
@@ -296,6 +309,16 @@ function validateProduct(body, partial = false) {
 
   if (body.category_ids !== undefined) values.category_ids = parseIds(body.category_ids, 'category_ids')
   else if (!partial) values.category_ids = []
+  // Desconto maior que o preço é erro de cadastro, não promoção: barra na
+  // API (antes só o front barrava). Na atualização parcial com um campo só,
+  // a conferência final acontece no controller contra o valor salvo.
+  if (
+    values.price !== undefined
+    && values.price_with_discount !== undefined
+    && values.price_with_discount > values.price
+  ) {
+    throw new AppError('O preço com desconto não pode ser maior que o preço.')
+  }
   values.images = normalizeImages(body.images)
   values.options = normalizeOptions(body.options, partial)
   return values
@@ -361,7 +384,11 @@ function serializeProduct(product, fields) {
  * é parcial também nas listas.
  */
 async function syncChildren(model, productId, items, transaction, fields) {
-  if (!items) return
+  // Caminhos de arquivo que deixam de ser referenciados (imagem excluída ou
+  // substituída): o controller apaga os arquivos DEPOIS do commit, para a
+  // imagem "excluída" não continuar acessível em /media nem virar órfã.
+  const removedPaths = []
+  if (!items) return removedPaths
   const current = await model.findAll({ where: { product_id: productId }, transaction })
   const currentById = new Map(current.map((item) => [item.id, item]))
 
@@ -370,12 +397,20 @@ async function syncChildren(model, productId, items, transaction, fields) {
       const existing = currentById.get(Number(item.id))
       if (!existing) throw new AppError('Uma imagem ou opção informada não pertence a este produto.')
       currentById.delete(Number(item.id))
-      if (item.deleted) await existing.destroy({ transaction })
-      else if (Object.keys(fields(item)).length) await existing.update(fields(item), { transaction })
+      if (item.deleted) {
+        if (existing.path) removedPaths.push(existing.path)
+        await existing.destroy({ transaction })
+      } else if (Object.keys(fields(item)).length) {
+        if (existing.path && fields(item).path && fields(item).path !== existing.path) {
+          removedPaths.push(existing.path)
+        }
+        await existing.update(fields(item), { transaction })
+      }
     } else if (!item.deleted) {
       await model.create({ product_id: productId, ...fields(item) }, { transaction })
     }
   }
+  return removedPaths
 }
 
 /**
@@ -443,10 +478,13 @@ exports.search = asyncHandler(async (req, res) => {
 
   if (req.query.match !== undefined) {
     const match = String(req.query.match).trim()
-    if (!match) throw new AppError('O parâmetro match não pode estar vazio.')
+    if (!match || match.length > 100) throw new AppError('O parâmetro match deve ter entre 1 e 100 caracteres.')
+    // Escapa os curingas do LIKE: buscar "%" é buscar o caractere, não
+    // "qualquer coisa" (antes, match=% listava o catálogo inteiro).
+    const escaped = match.replace(/[\\%_]/g, (char) => `\\${char}`)
     where[Op.or] = [
-      { name: { [Op.like]: `%${match}%` } },
-      { description: { [Op.like]: `%${match}%` } },
+      { name: { [Op.like]: `%${escaped}%` } },
+      { description: { [Op.like]: `%${escaped}%` } },
     ]
   }
 
@@ -492,16 +530,17 @@ exports.search = asyncHandler(async (req, res) => {
       return { optionId, values }
     })
   // Cada filtro de opção vira uma subconsulta de ids de produto que têm
-  // aquela opção com um dos valores pedidos. Os valores passam por
-  // sequelize.escape e o id já foi validado como inteiro, então montar o
-  // literal não abre brecha de injeção de SQL.
+  // aquela opção com um dos valores pedidos. Id e valores vão como
+  // replacements (bind do driver), nunca interpolados no SQL montado à mão.
+  const replacements = {}
   if (optionFilters.length) {
-    where[Op.and] = optionFilters.map(({ optionId, values }) => {
-      const escapedValues = values.map((value) => sequelize.escape(value)).join(', ')
+    where[Op.and] = optionFilters.map(({ optionId, values }, index) => {
+      replacements[`optionId${index}`] = optionId
+      replacements[`optionValues${index}`] = values
       const productIds = sequelize.literal(
-        `(SELECT po.product_id FROM product_options AS po `
+        '(SELECT po.product_id FROM product_options AS po '
         + 'INNER JOIN product_option_values AS pov ON pov.option_id = po.id '
-        + `WHERE po.id = ${optionId} AND pov.value IN (${escapedValues}))`,
+        + `WHERE po.id = :optionId${index} AND pov.value IN (:optionValues${index}))`,
       )
       return sequelize.where(sequelize.col('Product.id'), { [Op.in]: productIds })
     })
@@ -520,9 +559,10 @@ exports.search = asyncHandler(async (req, res) => {
     // linhas: sem ele, total e paginação contariam o mesmo produto várias
     // vezes.
     distinct: true,
-    limit: limit === -1 ? undefined : limit,
+    limit,
     offset,
     order: [['id', 'ASC']],
+    replacements,
   })
   return res.status(200).json({
     data: result.rows.map((product) => serializeProduct(product, fields)),
@@ -543,6 +583,32 @@ exports.show = asyncHandler(async (req, res) => {
   })
   if (!product) throw new AppError('Produto não encontrado.', 404)
   return res.status(200).json(serializeProduct(product))
+})
+
+/**
+ * GET /v1/product/admin — lista completa para a área administrativa
+ * (autenticado + admin na rota), incluindo produtos ocultos.
+ *
+ * Sem ela, o admin listava pela busca pública (só enabled=true) e produto
+ * oculto desaparecia da interface sem como reabilitar, editar ou excluir.
+ * Mesma paginação com teto e mesmo formato da busca pública.
+ */
+exports.adminSearch = asyncHandler(async (req, res) => {
+  const { limit, page, offset } = parsePagination(req.query)
+  const result = await Product.findAndCountAll({
+    include: associations,
+    distinct: true,
+    limit,
+    offset,
+    order: [['id', 'ASC']],
+  })
+  res.set('Cache-Control', 'no-store')
+  return res.status(200).json({
+    data: result.rows.map((product) => serializeProduct(product)),
+    total: result.count,
+    limit,
+    page,
+  })
 })
 
 /**
@@ -614,18 +680,32 @@ exports.update = asyncHandler(async (req, res) => {
     const product = await Product.findByPk(id, { transaction })
     if (!product) throw new AppError('Produto não encontrado.', 404)
     const { category_ids: categoryIds, images, options, ...attributes } = values
+    // Desconto efetivo (novo ou salvo) nunca maior que o preço efetivo.
+    const effectivePrice = attributes.price ?? Number(product.price)
+    const effectiveDiscount = attributes.price_with_discount ?? Number(product.price_with_discount)
+    if (effectiveDiscount > effectivePrice) {
+      throw new AppError('O preço com desconto não pode ser maior que o preço.')
+    }
     if (Object.keys(attributes).length) await product.update(attributes, { transaction })
     if (categoryIds !== undefined) {
       const categories = await Category.findAll({ where: { id: categoryIds }, transaction })
       if (categories.length !== categoryIds.length) throw new AppError('Uma ou mais categorias não existem.')
       await product.setCategories(categories, { transaction })
     }
-    await syncChildren(ProductImage, id, images, transaction, (image) => ({
+    const removedImagePaths = await syncChildren(ProductImage, id, images, transaction, (image) => ({
       ...(image.path !== undefined ? { path: image.path } : {}),
       ...(image.path !== undefined ? { enabled: true } : {}),
     }))
     await syncOptions(id, options, transaction)
     await transaction.commit()
+    // Só depois do commit: apagar antes deixaria o produto apontando para
+    // arquivo inexistente se a transação falhasse. Falha aqui é só log —
+    // a escrita já valeu; o arquivo vira órfão, não erro para o cliente.
+    try {
+      await removeStoredImages(removedImagePaths)
+    } catch (cleanupError) {
+      console.error('Não foi possível remover imagens substituídas/excluídas:', cleanupError)
+    }
     return res.status(204).end()
   } catch (error) {
     await transaction.rollback()
@@ -645,6 +725,15 @@ exports.update = asyncHandler(async (req, res) => {
 exports.remove = asyncHandler(async (req, res) => {
   const product = await Product.findByPk(parseId(req.params.id))
   if (!product) throw new AppError('Produto não encontrado.', 404)
+  // Coleta os arquivos antes: o CASCADE apaga as linhas, mas não os
+  // arquivos em uploads/ — sem isto, a imagem excluída continuava
+  // acessível em /media para quem tinha a URL.
+  const images = await ProductImage.findAll({ where: { product_id: product.id } })
   await product.destroy()
+  try {
+    await removeStoredImages(images.map((image) => image.path))
+  } catch (cleanupError) {
+    console.error('Não foi possível remover imagens do produto excluído:', cleanupError)
+  }
   return res.status(204).end()
 })

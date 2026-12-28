@@ -19,17 +19,26 @@ const AppError = require('../utils/AppError')
  * Cria um middleware que aceita no máximo `max` requisições por IP a cada
  * `windowMs` milissegundos. `message` é o texto devolvido no 429.
  */
-function rateLimit({ windowMs, max, message }) {
-  // ip -> { count, resetAt }: quando a janela vence, a contagem recomeça.
+function rateLimit({ windowMs, max, message, keyGenerator }) {
+  // chave -> { count, resetAt }: quando a janela vence, a contagem recomeça.
+  // A chave padrão é o IP; rotas de login também contam por e-mail (ver
+  // routes/users.js), para credential stuffing distribuído em vários IPs
+  // contra a mesma conta esbarrar num teto por conta.
   const hits = new Map()
 
   return function rateLimitMiddleware(req, res, next) {
     const now = Date.now()
+    // Faxina oportunista: sem ela, chaves vencidas acumulariam para sempre
+    // num processo longevo (um IP/e-mail por entrada).
+    if (hits.size > 10000) {
+      for (const [key, value] of hits) if (value.resetAt <= now) hits.delete(key)
+    }
     const ip = req.ip || req.socket?.remoteAddress || 'desconhecido'
-    const entry = hits.get(ip)
+    const key = keyGenerator ? keyGenerator(req, ip) : ip
+    const entry = hits.get(key)
 
     if (!entry || entry.resetAt <= now) {
-      hits.set(ip, { count: 1, resetAt: now + windowMs })
+      hits.set(key, { count: 1, resetAt: now + windowMs })
       return next()
     }
 

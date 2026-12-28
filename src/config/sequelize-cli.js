@@ -9,6 +9,17 @@
  */
 require('dotenv').config()
 
+// Em produção, variável ausente é erro imediato: sem isto, a migration
+// tentava root/senha vazia em 127.0.0.1 e podia acertar o banco errado em
+// vez de falhar cedo. Os defaults locais só valem fora de produção.
+if (process.env.NODE_ENV === 'production') {
+  const missing = ['DB_USER', 'DB_PASSWORD', 'DB_NAME', 'DB_HOST']
+    .filter((name) => !process.env[name])
+  if (missing.length) {
+    throw new Error(`Variáveis de banco ausentes em produção: ${missing.join(', ')}.`)
+  }
+}
+
 const common = {
   username: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',

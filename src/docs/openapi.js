@@ -33,6 +33,7 @@ module.exports = {
           firstname: { type: 'string', maxLength: 100 },
           surname: { type: 'string', maxLength: 100 },
           email: { type: 'string', format: 'email', maxLength: 255 },
+          currentPassword: { type: 'string', description: 'Obrigatória ao trocar o e-mail.' },
         },
       },
       Category: {
@@ -180,11 +181,20 @@ module.exports = {
         responses: { 204: { description: 'Removido' }, 401: { description: 'Não autenticado' }, 403: { description: 'Sem permissão' } },
       },
     },
+    '/v1/user/{id}/password': {
+      post: { summary: 'Troca a senha (exige a atual) e revoga tokens anteriores', security: [{ bearerAuth: [] }], parameters: [{ $ref: '#/components/parameters/id' }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['currentPassword', 'password', 'confirmPassword'] } } } }, responses: { 204: { description: 'Senha trocada' }, 401: { description: 'Senha atual incorreta' } } },
+    },
+    '/v1/user/password/forgot': {
+      post: { summary: 'Pede recuperação de senha (resposta sempre 202)', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email'] } } } }, responses: { 202: { description: 'Pedido registrado' }, 429: { description: 'Muitos pedidos' } } },
+    },
+    '/v1/user/password/reset': {
+      post: { summary: 'Redefine a senha com token de uso único', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'token', 'password', 'confirmPassword'] } } } }, responses: { 204: { description: 'Senha redefinida' }, 400: { description: 'Token inválido ou vencido' } } },
+    },
     '/v1/category/search': {
       get: {
         summary: 'Lista e filtra categorias',
         parameters: [
-          { name: 'limit', in: 'query', schema: { type: 'integer', default: 12 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 12, minimum: 1, maximum: 100 }, description: 'Itens por página (teto 100; -1 significa o teto).' },
           { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
           { name: 'fields', in: 'query', schema: { type: 'string' } },
           { name: 'use_in_menu', in: 'query', schema: { type: 'boolean' } },
@@ -221,7 +231,7 @@ module.exports = {
       get: {
         summary: 'Lista e filtra produtos habilitados',
         parameters: [
-          { name: 'limit', in: 'query', schema: { type: 'integer', default: 12 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 12, minimum: 1, maximum: 100 }, description: 'Itens por página (teto 100; -1 significa o teto).' },
           { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
           { name: 'fields', in: 'query', schema: { type: 'string' } },
           { name: 'match', in: 'query', schema: { type: 'string' } },
@@ -231,6 +241,9 @@ module.exports = {
         ],
         responses: { 200: { description: 'Lista paginada de produtos' } },
       },
+    },
+    '/v1/product/admin': {
+      get: { summary: 'Lista todos os produtos, inclusive ocultos (admin)', security: [{ bearerAuth: [] }], parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', default: 12, minimum: 1, maximum: 100 } }, { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } }], responses: { 200: { description: 'Lista paginada completa' }, 403: { description: 'Somente administradores' } } },
     },
     '/v1/product': {
       post: {

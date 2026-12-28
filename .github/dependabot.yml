@@ -1,0 +1,13 @@
+# Atualizações de dependência propostas como PR (nunca aplicadas sozinhas):
+# mantém bcryptjs/uuid e as actions do CI na linha que recebe correções.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

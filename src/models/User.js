@@ -41,6 +41,13 @@ module.exports = (sequelize) => {
       surname: { type: DataTypes.STRING(100), allowNull: false },
       email: { type: DataTypes.STRING(255), allowNull: false, unique: true, validate: { isEmail: true } },
       password: { type: DataTypes.STRING(255), allowNull: false },
+      // Versão do token: incrementa ao trocar senha/e-mail e revoga os
+      // JWTs emitidos antes (conferido no middleware authenticate).
+      token_version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      // Recuperação de senha: só o hash do token de uso único e o prazo
+      // ficam no banco; o token em si nunca é guardado nem devolvido.
+      password_reset_token_hash: { type: DataTypes.STRING(64), allowNull: true },
+      password_reset_expires_at: { type: DataTypes.DATE, allowNull: true },
     },
     {
       sequelize,

@@ -60,21 +60,25 @@ API REST da loja demonstrativa, organizada em rotas, controllers, models e middl
 | POST | `/v1/user` | Público | Cadastro; requer `firstname`, `surname`, `email`, `password` e `confirmPassword` |
 | POST | `/v1/user/token` | Público | Login e geração de JWT |
 | GET | `/v1/user/:id` | JWT (próprio ou admin) | Consulta usuário sem expor a senha |
-| PUT, DELETE | `/v1/user/:id` | JWT | Altera ou remove o próprio usuário |
+| PUT, DELETE | `/v1/user/:id` | JWT | Altera ou remove o próprio usuário (trocar e-mail e excluir exigem `currentPassword`) |
+| POST | `/v1/user/:id/password` | JWT | Troca a senha (exige `currentPassword`) e revoga tokens anteriores |
+| POST | `/v1/user/password/forgot` | Público | Pede recuperação de senha (resposta sempre igual, 202) |
+| POST | `/v1/user/password/reset` | Público | Redefine a senha com o token de uso único |
 | GET | `/v1/category/search` | Público | Lista categorias com paginação e filtros |
 | GET | `/v1/category/:id` | Público | Consulta categoria |
 | POST | `/v1/category` | JWT admin | Cria categoria |
 | PUT, DELETE | `/v1/category/:id` | JWT admin | Altera ou remove categoria |
 | GET | `/v1/product/search` | Público | Lista produtos habilitados com filtros |
+| GET | `/v1/product/admin` | JWT admin | Lista todos os produtos, inclusive ocultos |
 | GET | `/v1/product/:id` | Público | Consulta produto habilitado |
 | POST | `/v1/product` | JWT admin | Cria produto |
 | PUT, DELETE | `/v1/product/:id` | JWT admin | Altera ou remove produto |
 
 Nas rotas protegidas, envie o JWT obtido no login no cabeçalho `Authorization`, usando o esquema Bearer. O cadastro e o login são as únicas operações de escrita públicas, e têm limite de tentativas por IP. Escrever no catálogo (produtos e categorias) exige ser administrador: os e-mails administradores ficam na variável `ADMIN_EMAILS` (separados por vírgula); sem ela, ninguém escreve. Estar cadastrado e logado não dá esse poder.
 
-As buscas de categorias e produtos aceitam `limit` (padrão 12; `-1` para todos), `page` (padrão 1) e `fields`. Produtos aceitam também `match`, `category_ids`, `price-range` (por exemplo `100-200`) e filtros `option[ID]` (por exemplo, `option[45]=GG,PP`). É possível combinar filtros de opções com IDs diferentes; cada opção filtrada precisa corresponder ao produto. Para manter compatibilidade com o escopo, `product_options.values` armazena os valores separados por vírgulas; uma tabela auxiliar indexada mantém os filtros eficientes. As duas representações são atualizadas na mesma transação. As respostas de busca usam `{ data, total, limit, page }`.
+As buscas de categorias e produtos aceitam `limit` (padrão 12; teto de 100 por página; `-1` é aceito por compatibilidade e significa o teto), `page` (padrão 1) e `fields`. Leitura pública tem limite de requisições por IP e cache compartilhado curto. Produtos aceitam também `match`, `category_ids`, `price-range` (por exemplo `100-200`) e filtros `option[ID]` (por exemplo, `option[45]=GG,PP`). É possível combinar filtros de opções com IDs diferentes; cada opção filtrada precisa corresponder ao produto. Para manter compatibilidade com o escopo, `product_options.values` armazena os valores separados por vírgulas; uma tabela auxiliar indexada mantém os filtros eficientes. As duas representações são atualizadas na mesma transação. As respostas de busca usam `{ data, total, limit, page }`.
 
-Produtos podem incluir `category_ids`, `images` e `options`. Para imagens, informe `content` como URL HTTP(S), caminho já salvo ou base64 com assinatura real do formato; imagens base64 PNG, JPEG, GIF e WebP são gravadas em `uploads/` e servidas por `/media/`. Opções recebem título, formato, tipo, raio e `values`. Nas atualizações, categorias informadas substituem os vínculos atuais; imagens e opções são atualizadas pelos IDs enviados, e itens não mencionados são preservados. As alterações de banco são atômicas; arquivos novos são removidos se a transação falhar.
+Produtos podem incluir `category_ids`, `images` e `options`. Para imagens, informe `content` como URL HTTPS, caminho de imagem já salvo ou base64 com assinatura real do formato; imagens base64 PNG, JPEG, GIF e WebP são gravadas em `uploads/` e servidas por `/media/`. Opções recebem título, formato, tipo, raio e `values`. Nas atualizações, categorias informadas substituem os vínculos atuais; imagens e opções são atualizadas pelos IDs enviados, e itens não mencionados são preservados. As alterações de banco são atômicas; arquivos novos são removidos se a transação falhar.
 
 Os preços são armazenados como `DECIMAL(10,2)`. `price_with_discount: 0` significa que não há preço promocional. O catálogo inicial insere as categorias e os oito produtos de demonstração.
 
@@ -127,7 +131,7 @@ Validações no domínio de produção:
 
 O frontend publicado em [frontend-projeto-scne.vercel.app](https://frontend-projeto-scne.vercel.app) consome os endpoints públicos de leitura desta API. A integração está documentada no [repositório do frontend](https://github.com/larissakcarvalho/digital-store-frontend), no commit [`d13cade`](https://github.com/larissakcarvalho/digital-store-frontend/commit/d13cade863bf4066a2b601e4aea44f70b2d5acf3).
 
-Na inicialização, o frontend consulta `GET /v1/product/search?limit=-1` e `GET /v1/category/search?limit=-1`. A busca por texto, categoria, preço e ordenação acontece no cliente. O frontend usa `FRONTEND_URL` para autorizar sua origem via CORS; ao alterar o domínio público, atualize essa variável na Vercel e faça um novo deploy da API.
+Na inicialização, o frontend consulta `GET /v1/product/search?limit=100` e `GET /v1/category/search?limit=100` (teto da paginação). A busca por texto, categoria, preço e ordenação acontece no cliente. O frontend usa `FRONTEND_URL` para autorizar sua origem via CORS; ao alterar o domínio público, atualize essa variável na Vercel e faça um novo deploy da API.
 
 Essa integração é somente de leitura: autenticação, cadastro, processamento de pedidos e checkout ainda não estão conectados ao frontend. Se a API ficar indisponível, a loja pode exibir seu catálogo local de demonstração.
 
@@ -167,7 +171,7 @@ npm run db:seed -- --env production
 
 ### Imagens em produção
 
-O backend aceita URLs HTTP(S), caminhos já salvos e imagens base64. O armazenamento de arquivos em `uploads/` é local e não persistente no ambiente serverless da Vercel. Para esta implantação, use URLs externas para as imagens; não dependa de uploads base64 gravados no disco do Vercel.
+O backend aceita URLs HTTPS, caminhos de imagem já salvos e imagens base64. O armazenamento de arquivos em `uploads/` é local e não persistente no ambiente serverless da Vercel. Para esta implantação, use URLs externas para as imagens; não dependa de uploads base64 gravados no disco do Vercel.
 
 ### Escopo não incluído
 

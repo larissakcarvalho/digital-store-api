@@ -20,7 +20,8 @@
     "db:seed:undo": "sequelize-cli db:seed:undo:all",
     "test": "jest --runInBand",
     "test:db": "jest --runInBand tests/persistence.test.js",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "audit": "npm audit --omit=dev --audit-level=high"
   },
   "engines": {
     "node": ">=20.19"

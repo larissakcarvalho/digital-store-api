@@ -36,7 +36,8 @@ module.exports = async function authenticate(req, res, next) {
   try {
   // verify confere assinatura e expiração; o id do usuário viaja no subject
   // (sub) do token, definido na emissão em userController.createToken.
-    payload = jwt.verify(token, secret)
+    // Algoritmo fixado: nunca aceitar o alg que o próprio token declara.
+    payload = jwt.verify(token, secret, { algorithms: ['HS256'] })
   } catch {
     return next(new AppError('Token de autenticação inválido ou expirado.', 401))
   }
@@ -44,6 +45,11 @@ module.exports = async function authenticate(req, res, next) {
   try {
     const user = await User.findByPk(payload.sub)
     if (!user) return next(new AppError('Usuário do token não encontrado.', 401))
+    // Revogação: trocar senha/e-mail incrementa token_version e derruba
+    // todos os tokens emitidos antes (tv antigo não confere mais).
+    if (Number(payload.tv || 0) !== Number(user.token_version || 0)) {
+      return next(new AppError('Token de autenticação inválido ou expirado.', 401))
+    }
     req.user = user
     return next()
   } catch (error) {

@@ -40,6 +40,9 @@ function validateCategory(body, partial = false) {
   if (values.name?.length > 100 || values.slug?.length > 120) {
     throw new AppError('Nome ou slug excede o tamanho máximo permitido.')
   }
+  if (values.slug !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug)) {
+    throw new AppError('O slug deve usar letras minúsculas, números e hífens.')
+  }
 
   if (body.use_in_menu !== undefined) {
     if (typeof body.use_in_menu !== 'boolean') throw new AppError('O campo use_in_menu deve ser booleano.')
@@ -78,7 +81,7 @@ exports.search = asyncHandler(async (req, res) => {
   const result = await Category.findAndCountAll({
     where,
     attributes,
-    limit: limit === -1 ? undefined : limit,
+    limit,
     offset,
     order: [['id', 'ASC']],
   })
