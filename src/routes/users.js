@@ -25,11 +25,35 @@ const loginLimit = rateLimit({
   max: 20,
   message: 'Muitas tentativas de login. Tente novamente mais tarde.',
 })
+// Teto por conta: credential stuffing distribuído (vários IPs, um e-mail)
+// não passa só trocando de endereço. A chave usa o e-mail normalizado do
+// corpo; sem e-mail legível, cai para o IP.
+const loginAccountLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Muitas tentativas de login para esta conta. Tente novamente mais tarde.',
+  keyGenerator: (req, ip) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+    return email ? `conta:${email}` : ip
+  },
+})
+const forgotLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Muitos pedidos de recuperação. Tente novamente mais tarde.',
+  keyGenerator: (req, ip) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+    return email ? `recuperacao:${email}` : ip
+  },
+})
 
 const router = express.Router()
 
 router.post('/', cadastroLimit, controller.create)
-router.post('/token', loginLimit, controller.createToken)
+router.post('/token', loginLimit, loginAccountLimit, controller.createToken)
+router.post('/password/forgot', forgotLimit, controller.forgotPassword)
+router.post('/password/reset', forgotLimit, controller.resetPassword)
+router.post('/:id/password', authenticate, controller.changePassword)
 router.get('/:id', authenticate, controller.show)
 router.put('/:id', authenticate, controller.update)
 router.delete('/:id', authenticate, controller.remove)

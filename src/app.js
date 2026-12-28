@@ -31,7 +31,27 @@ app.set('query parser', 'simple')
 // Atrás do proxy da Vercel, req.ip só é o IP de quem chamou (e não o do
 // proxy, igual para todo mundo) com trust proxy ligado: é esse IP que o
 // rate limit de cadastro/login conta. Um salto só, o da plataforma.
-app.set('trust proxy', 1)
+// Só confia no X-Forwarded-For atrás de proxy conhecido (Vercel ou
+// TRUST_PROXY=true explícito). Ligado sempre, rodando exposto direto o
+// cabeçalho forjado trocaria o IP contado pelo rate limit e o anularia.
+if (process.env.VERCEL || process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1)
+app.disable('x-powered-by')
+
+// Cabeçalhos de segurança em toda resposta. A API só devolve JSON, então a
+// CSP pode ser fechada (default-src 'none'); a página do Swagger é a única
+// exceção e ganha uma CSP própria, restrita à própria origem.
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff')
+  res.set('Referrer-Policy', 'no-referrer')
+  res.set('X-Frame-Options', 'DENY')
+  res.set('Cross-Origin-Resource-Policy', 'same-site')
+  if (req.path.startsWith('/api-docs')) {
+    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
+  } else {
+    res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+  }
+  next()
+})
 // Origens autorizadas no CORS, vindas de FRONTEND_URL (lista separada por
 // vírgula) para o mesmo código servir o frontend local e o publicado sem
 // liberar qualquer site. Requisições sem Origin (curl, testes, servidor a
@@ -48,7 +68,16 @@ app.use(cors({
 }))
 // Serve em /media as imagens enviadas em base64 e gravadas em uploads/
 // (ver src/services/imageStorage.js). index:false impede listar a pasta.
-app.use('/media', express.static(path.resolve(__dirname, '..', 'uploads'), { index: false }))
+app.use('/media', express.static(path.resolve(__dirname, '..', 'uploads'), {
+  index: false,
+  // nosniff + CSP sandbox: mesmo um arquivo disfarçado (ex.: GIF polyglot)
+  // não é interpretado como HTML/script na origem da API.
+  setHeaders(res) {
+    res.set('X-Content-Type-Options', 'nosniff')
+    res.set('Content-Security-Policy', "default-src 'none'; sandbox")
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin')
+  },
+}))
 // Limite de 2 MB no corpo JSON: comporta imagem em base64 (que infla ~33%)
 // sem aceitar payloads arbitrariamente grandes. O middleware seguinte exige
 // que POST/PUT/PATCH tragam um objeto JSON, para os controllers poderem ler
@@ -74,10 +103,15 @@ app.get('/', (req, res) => res.status(200).json({
   health: '/health',
 }))
 app.get('/health', (req, res) => res.status(200).json({ status: 'ok' }))
-app.get('/api-docs.json', (req, res) => res.status(200).json(openapi))
-// Documentação interativa (Swagger UI) e a especificação OpenAPI em JSON,
-// geradas a partir de src/docs/openapi.js.
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi))
+// Swagger público é decisão de portfólio (recrutador explora a API sem
+// login); SWAGGER_ENABLED=false desliga docs e especificação em produção
+// sem mexer no código, caso a decisão mude.
+if (process.env.SWAGGER_ENABLED !== 'false') {
+  app.get('/api-docs.json', (req, res) => res.status(200).json(openapi))
+  // Documentação interativa (Swagger UI) e a especificação OpenAPI em JSON,
+  // geradas a partir de src/docs/openapi.js.
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi))
+}
 // Rotas versionadas em /v1: uma futura quebra de contrato pode nascer em
 // /v2 sem derrubar quem já consome esta versão (o frontend da loja).
 app.use('/v1/user', users)

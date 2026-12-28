@@ -1,7 +1,7 @@
 /**
  * Recebimento e armazenamento das imagens de produto.
  *
- * Uma imagem pode chegar de três jeitos: URL HTTP(S) externa, caminho já
+ * Uma imagem pode chegar de três jeitos: URL HTTPS externa, caminho de imagem já
  * salvo (ex.: /media/... ou imagem do frontend) ou conteúdo em base64
  * (com ou sem data URI). Só o base64 é gravado em disco, em uploads/, e
  * servido depois em /media pelo app. Atenção: em ambiente serverless
@@ -83,7 +83,13 @@ async function prepareImages(images) {
       }
 
       if (image.content.startsWith('/')) {
-        if (image.content.startsWith('//')) throw new AppError('O caminho da imagem é inválido.')
+        // Caminho local só no formato de arquivo de imagem conhecido:
+        // barra "//" (URL externa disfarçada), "/\" e ".." (fuga de pasta)
+        // e qualquer caminho interno que não seja imagem.
+        if (!/^\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|gif|webp|svg)$/i.test(image.content)
+          || image.content.includes('..')) {
+          throw new AppError('O caminho da imagem é inválido.')
+        }
         preparedImages.push({ ...image, path: image.content })
         continue
       }
@@ -105,7 +111,11 @@ async function prepareImages(images) {
           url = null
         }
         if (url) {
-          if (!['http:', 'https:'].includes(url.protocol)) throw new AppError('A URL da imagem deve usar HTTP ou HTTPS.')
+          // Só HTTPS e sem credenciais embutidas: http gera mixed content
+          // na loja publicada e expõe a imagem a troca no caminho.
+          if (url.protocol !== 'https:' || url.username || url.password || image.content.length > 2048) {
+            throw new AppError('A URL da imagem deve usar HTTPS, sem credenciais.')
+          }
           preparedImages.push({ ...image, path: image.content })
           continue
         }
@@ -141,7 +151,13 @@ async function prepareImages(images) {
  * (rollback da transação no controller).
  */
 async function removePreparedImages(preparedImages) {
-  await Promise.all(preparedImages.createdFiles.map((filePath) => fs.unlink(filePath)))
+  await Promise.all(preparedImages.createdFiles.map(async (filePath) => {
+    try {
+      await fs.unlink(filePath)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }))
 }
 
 /**
@@ -155,7 +171,15 @@ async function removeStoredImages(paths) {
   const filePaths = paths
     .filter((imagePath) => /^\/media\/[0-9a-f-]+\.(?:png|jpg|gif|webp)$/i.test(imagePath))
     .map((imagePath) => path.join(storageDirectory, path.basename(imagePath)))
-  await Promise.all(filePaths.map((filePath) => fs.unlink(filePath)))
+  // Arquivo já ausente (ex.: disco efêmero serverless) não é erro: o
+  // objetivo é ele não existir mais.
+  await Promise.all(filePaths.map(async (filePath) => {
+    try {
+      await fs.unlink(filePath)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }))
 }
 
 module.exports = { prepareImages, removePreparedImages, removeStoredImages }

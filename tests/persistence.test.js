@@ -44,6 +44,9 @@ integration('CRUD com persistência MySQL', () => {
   let connected = false
 
   beforeAll(async () => {
+    // A conta criada no teste é a administradora: escrita no catálogo exige
+    // ADMIN_EMAILS (falha fechada sem a variável).
+    process.env.ADMIN_EMAILS = userEmail
     await sequelize.authenticate()
     connected = true
   })
@@ -188,6 +191,7 @@ integration('CRUD com persistência MySQL', () => {
     const userDelete = await request(app)
       .delete(`/v1/user/${registration.body.id}`)
       .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'integration-password-123' })
     expect(userDelete.status).toBe(204)
     const missingUser = await request(app).get(`/v1/user/${registration.body.id}`)
     expect(missingUser.status).toBe(404)

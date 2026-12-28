@@ -7,6 +7,8 @@
  * da senha). Alterar/remover exigem ser o próprio usuário (403 caso
  * contrário), mesmo autenticado.
  */
+const crypto = require('crypto')
+const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const { User } = require('../models')
 const AppError = require('../utils/AppError')
@@ -29,6 +31,47 @@ function requireText(value, field) {
  * Converte o id da URL para inteiro positivo ou rejeita com 400.
  * Evita consultar o banco com id absurdo ("abc", 0, -1, 1.5).
  */
+// Hash fictício (formato bcrypt válido) para o login gastar o mesmo tempo
+// quando o e-mail não existe: sem ele, a resposta rápida revelava quais
+// e-mails estão cadastrados, apesar da mensagem de erro única.
+const DUMMY_HASH = '$2a$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234'
+
+/**
+ * Valida a expiração do JWT vinda do ambiente, com teto de 7 dias.
+ * Aceita segundos ou sufixo s/m/h/d (ex.: 3600, 30m, 12h, 1d); valor
+ * absurdo ou ilegível é erro de configuração (500), nunca token eterno.
+ */
+function jwtExpiresInSeconds() {
+  const raw = String(process.env.JWT_EXPIRES_IN || '1d').trim()
+  const match = raw.match(/^(\d+)([smhd])?$/)
+  if (!match) throw new AppError('JWT_EXPIRES_IN inválido.', 500)
+  const factor = { s: 1, m: 60, h: 3600, d: 86400 }[match[2] || 's']
+  const seconds = Number(match[1]) * factor
+  if (seconds < 60 || seconds > 7 * 86400) {
+    throw new AppError('JWT_EXPIRES_IN fora do intervalo permitido (1 minuto a 7 dias).', 500)
+  }
+  return seconds
+}
+
+/** Confere a senha atual para operações sensíveis da conta. */
+async function requireCurrentPassword(user, value) {
+  const current = requireText(value, 'currentPassword')
+  if (!(await user.checkPassword(current))) {
+    throw new AppError('Senha atual incorreta.', 401)
+  }
+}
+
+/** Valida senha nova (mínimo 8, máximo 72 bytes do bcrypt) e confirmação. */
+function validateNewPassword(password, confirmPassword) {
+  const value = requireText(password, 'password')
+  if (value.length < 8) throw new AppError('A senha deve ter ao menos 8 caracteres.')
+  if (Buffer.byteLength(value, 'utf8') > 72) throw new AppError('A senha não pode exceder 72 bytes.')
+  if (confirmPassword !== undefined && value !== requireText(confirmPassword, 'confirmPassword')) {
+    throw new AppError('As senhas não conferem.')
+  }
+  return value
+}
+
 function parseId(value) {
   const id = Number(value)
   if (!Number.isInteger(id) || id < 1) throw new AppError('ID inválido.')
@@ -55,9 +98,7 @@ exports.create = asyncHandler(async (req, res) => {
   if (firstname.length > 100 || surname.length > 100 || email.length > 255) {
     throw new AppError('Nome ou e-mail excede o tamanho máximo permitido.')
   }
-  if (password.length < 8) throw new AppError('A senha deve ter ao menos 8 caracteres.')
-  if (Buffer.byteLength(password, 'utf8') > 72) throw new AppError('A senha não pode exceder 72 bytes.')
-  if (password !== confirmPassword) throw new AppError('As senhas não conferem.')
+  validateNewPassword(password, confirmPassword)
 
   const user = await User.create({ firstname, surname, email, password })
   return res.status(201).json(user)
@@ -76,13 +117,19 @@ exports.createToken = asyncHandler(async (req, res) => {
   const password = requireText(req.body.password, 'password')
   const user = await User.findOne({ where: { email } })
 
-  if (!user || !(await user.checkPassword(password))) {
+  // E-mail inexistente também roda o bcrypt (contra o hash fictício) para
+  // o tempo de resposta não revelar se a conta existe.
+  const passwordOk = user
+    ? await user.checkPassword(password)
+    : await bcrypt.compare(password, DUMMY_HASH)
+  if (!user || !passwordOk) {
     throw new AppError('E-mail ou senha inválidos.', 401)
   }
 
-  const token = jwt.sign({}, getJwtSecret(), {
+  const token = jwt.sign({ tv: Number(user.token_version || 0) }, getJwtSecret(), {
+    algorithm: 'HS256',
     subject: String(user.id),
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
+    expiresIn: jwtExpiresInSeconds(),
   })
   return res.status(200).json({ token })
 })
@@ -124,7 +171,17 @@ exports.update = asyncHandler(async (req, res) => {
   for (const field of fields) {
     if (req.body[field] !== undefined) updates[field] = requireText(req.body[field], field)
   }
-  if (updates.email) updates.email = updates.email.toLowerCase()
+  if (updates.email) {
+    updates.email = updates.email.toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.email)) throw new AppError('E-mail inválido.')
+    // Trocar o e-mail é trocar a identidade da conta: exige a senha atual
+    // (token roubado sozinho não sequestra a conta) e revoga os tokens
+    // emitidos antes, incrementando token_version.
+    if (updates.email !== user.email) {
+      await requireCurrentPassword(user, req.body.currentPassword)
+      updates.token_version = Number(user.token_version || 0) + 1
+    }
+  }
   if (!Object.keys(updates).length) throw new AppError('Informe ao menos um campo para atualizar.')
   if (
     updates.firstname?.length > 100
@@ -148,6 +205,76 @@ exports.remove = asyncHandler(async (req, res) => {
 
   const user = await User.findByPk(id)
   if (!user) throw new AppError('Usuário não encontrado.', 404)
+  // Excluir a conta exige a senha atual, não só um token válido.
+  await requireCurrentPassword(user, req.body?.currentPassword)
   await user.destroy()
+  return res.status(204).end()
+})
+
+/**
+ * POST /v1/user/:id/password — troca a senha da própria conta (204).
+ * Exige a senha atual e revoga todos os tokens emitidos antes
+ * (token_version sobe); a pessoa entra de novo com a senha nova.
+ */
+exports.changePassword = asyncHandler(async (req, res) => {
+  const id = parseId(req.params.id)
+  if (Number(req.user.id) !== id) throw new AppError('Você não pode alterar este usuário.', 403)
+  const user = await User.findByPk(id)
+  if (!user) throw new AppError('Usuário não encontrado.', 404)
+  await requireCurrentPassword(user, req.body.currentPassword)
+  const password = validateNewPassword(req.body.password, req.body.confirmPassword)
+  await user.update({ password, token_version: Number(user.token_version || 0) + 1 })
+  return res.status(204).end()
+})
+
+/**
+ * POST /v1/user/password/forgot — pede recuperação de senha (202 sempre).
+ *
+ * A resposta é idêntica exista ou não a conta, para não revelar e-mails
+ * cadastrados. Quando existe, gera token de uso único (1 hora) e guarda só
+ * o hash. A ENTREGA do token depende de um canal de e-mail configurado no
+ * ambiente (decisão pendente da dona do projeto): sem canal, o token não
+ * sai do servidor — nunca é devolvido nesta resposta.
+ */
+exports.forgotPassword = asyncHandler(async (req, res) => {
+  const email = requireText(req.body.email, 'email').toLowerCase()
+  const user = await User.findOne({ where: { email } })
+  if (user) {
+    const token = crypto.randomBytes(32).toString('base64url')
+    await user.update({
+      password_reset_token_hash: crypto.createHash('sha256').update(token).digest('hex'),
+      password_reset_expires_at: new Date(Date.now() + 60 * 60 * 1000),
+    })
+    // Ponto de entrega: ligar aqui o provedor de e-mail escolhido e enviar
+    // o token (nunca logar nem devolver na resposta).
+  }
+  return res.status(202).json({
+    message: 'Se este e-mail estiver cadastrado, você receberá as instruções de recuperação.',
+  })
+})
+
+/**
+ * POST /v1/user/password/reset — redefine a senha com o token de uso
+ * único (204). Token errado, vencido ou já usado responde o mesmo 400.
+ * Ao redefinir, o token é apagado e os JWTs antigos são revogados.
+ */
+exports.resetPassword = asyncHandler(async (req, res) => {
+  const email = requireText(req.body.email, 'email').toLowerCase()
+  const token = requireText(req.body.token, 'token')
+  const password = validateNewPassword(req.body.password, req.body.confirmPassword)
+  const user = await User.findOne({ where: { email } })
+  const hash = crypto.createHash('sha256').update(token).digest('hex')
+  const valid = user
+    && user.password_reset_token_hash
+    && user.password_reset_expires_at
+    && new Date(user.password_reset_expires_at).getTime() > Date.now()
+    && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(user.password_reset_token_hash))
+  if (!valid) throw new AppError('Token de recuperação inválido ou vencido.')
+  await user.update({
+    password,
+    token_version: Number(user.token_version || 0) + 1,
+    password_reset_token_hash: null,
+    password_reset_expires_at: null,
+  })
   return res.status(204).end()
 })

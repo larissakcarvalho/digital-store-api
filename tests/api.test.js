@@ -75,10 +75,17 @@ describe('API básica', () => {
     expect(response.status).toBe(200)
     const query = findProducts.mock.calls[0][0]
     expect(query.where[Op.and]).toHaveLength(2)
+    // Ids e valores vão como replacements (bind), nunca interpolados no SQL.
     expect(query.where[Op.and].map((condition) => condition.logic[Op.in].val)).toEqual([
-      expect.stringContaining('WHERE po.id = 10'),
-      expect.stringContaining('WHERE po.id = 20'),
+      expect.stringContaining(':optionId0'),
+      expect.stringContaining(':optionId1'),
     ])
+    expect(query.replacements).toEqual({
+      optionId0: 10,
+      optionValues0: ['P'],
+      optionId1: 20,
+      optionValues1: ['Azul'],
+    })
   })
 
   test('valida parâmetros de paginação antes de consultar categorias', async () => {
