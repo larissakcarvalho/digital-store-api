@@ -12,7 +12,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-with-at-least-32
 
 const request = require('supertest')
 const app = require('../src/app')
-const { Product } = require('../src/models')
+const { Product, User } = require('../src/models')
 const { parsePagination } = require('../src/utils/pagination')
 const { prepareImages } = require('../src/services/imageStorage')
 const rateLimit = require('../src/middleware/rateLimit')
@@ -86,5 +86,29 @@ describe('rate limit por conta', () => {
     middleware({ ip: '203.0.113.2', body }, res, next)
     middleware({ ip: '203.0.113.3', body }, res, next)
     expect(next.mock.calls[2][0].statusCode).toBe(429)
+  })
+})
+
+describe('recuperação de senha honesta e tetos de login (31/12)', () => {
+  test('forgot responde 503 sem prometer e-mail e sem gerar token', async () => {
+    const findOne = jest.spyOn(User, 'findOne')
+    const response = await request(app)
+      .post('/v1/user/password/forgot')
+      .send({ email: 'alguem@exemplo.com' })
+    expect(response.status).toBe(503)
+    expect(response.body.message).toMatch(/ainda não está disponível/)
+    // Nem consulta o banco: a resposta não depende de a conta existir.
+    expect(findOne).not.toHaveBeenCalled()
+    jest.restoreAllMocks()
+  })
+
+  test('login com senha acima de 72 bytes é 401 sem consultar o banco', async () => {
+    const findOne = jest.spyOn(User, 'findOne')
+    const response = await request(app)
+      .post('/v1/user/token')
+      .send({ email: 'alguem@exemplo.com', password: 'x'.repeat(200) })
+    expect(response.status).toBe(401)
+    expect(findOne).not.toHaveBeenCalled()
+    jest.restoreAllMocks()
   })
 })

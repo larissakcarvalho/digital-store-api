@@ -56,6 +56,11 @@ function jwtExpiresInSeconds() {
 /** Confere a senha atual para operações sensíveis da conta. */
 async function requireCurrentPassword(user, value) {
   const current = requireText(value, 'currentPassword')
+  // Senha cadastrada nunca passa de 72 bytes (teto do cadastro): acima
+  // disso é tentativa inválida e nem vale gastar o bcrypt conferindo.
+  if (Buffer.byteLength(current, 'utf8') > 72) {
+    throw new AppError('Senha atual incorreta.', 401)
+  }
   if (!(await user.checkPassword(current))) {
     throw new AppError('Senha atual incorreta.', 401)
   }
@@ -115,6 +120,13 @@ exports.create = asyncHandler(async (req, res) => {
 exports.createToken = asyncHandler(async (req, res) => {
   const email = requireText(req.body.email, 'email').toLowerCase()
   const password = requireText(req.body.password, 'password')
+  // Mesmos tetos do cadastro antes de consultar o banco e rodar o bcrypt:
+  // e-mail acima de 255 ou senha acima de 72 bytes nunca correspondem a
+  // uma conta válida, então a resposta é o mesmo 401 genérico, sem o
+  // custo de CPU de conferir uma senha gigante.
+  if (email.length > 255 || Buffer.byteLength(password, 'utf8') > 72) {
+    throw new AppError('E-mail ou senha inválidos.', 401)
+  }
   const user = await User.findOne({ where: { email } })
 
   // E-mail inexistente também roda o bcrypt (contra o hash fictício) para
@@ -228,28 +240,24 @@ exports.changePassword = asyncHandler(async (req, res) => {
 })
 
 /**
- * POST /v1/user/password/forgot — pede recuperação de senha (202 sempre).
+ * POST /v1/user/password/forgot — pede recuperação de senha.
  *
- * A resposta é idêntica exista ou não a conta, para não revelar e-mails
- * cadastrados. Quando existe, gera token de uso único (1 hora) e guarda só
- * o hash. A ENTREGA do token depende de um canal de e-mail configurado no
- * ambiente (decisão pendente da dona do projeto): sem canal, o token não
- * sai do servidor — nunca é devolvido nesta resposta.
+ * Recuperação honesta: ainda não há provedor de e-mail ligado a esta API,
+ * então o pedido responde 503 dizendo que a recuperação por e-mail não
+ * está disponível — em vez de prometer instruções que nunca chegam. A
+ * resposta é a mesma exista ou não a conta (não revela e-mails
+ * cadastrados) e nenhum token é gerado enquanto não houver canal de
+ * entrega. Quando um provedor for configurado, o fluxo é: gerar token de
+ * uso único (1 hora), guardar só o hash (colunas já existentes) e enviar
+ * o token pelo provedor — nunca na resposta nem em log. A rota de reset
+ * abaixo já valida esse token.
  */
 exports.forgotPassword = asyncHandler(async (req, res) => {
-  const email = requireText(req.body.email, 'email').toLowerCase()
-  const user = await User.findOne({ where: { email } })
-  if (user) {
-    const token = crypto.randomBytes(32).toString('base64url')
-    await user.update({
-      password_reset_token_hash: crypto.createHash('sha256').update(token).digest('hex'),
-      password_reset_expires_at: new Date(Date.now() + 60 * 60 * 1000),
-    })
-    // Ponto de entrega: ligar aqui o provedor de e-mail escolhido e enviar
-    // o token (nunca logar nem devolver na resposta).
-  }
-  return res.status(202).json({
-    message: 'Se este e-mail estiver cadastrado, você receberá as instruções de recuperação.',
+  // Valida o formato do pedido (400 se vier sem e-mail), mas não consulta
+  // o banco: sem canal de entrega, nada é gerado nem prometido.
+  requireText(req.body.email, 'email')
+  return res.status(503).json({
+    message: 'A recuperação de senha por e-mail ainda não está disponível nesta API.',
   })
 })
 
@@ -261,6 +269,9 @@ exports.forgotPassword = asyncHandler(async (req, res) => {
 exports.resetPassword = asyncHandler(async (req, res) => {
   const email = requireText(req.body.email, 'email').toLowerCase()
   const token = requireText(req.body.token, 'token')
+  // Token emitido tem 43 caracteres (32 bytes em base64url); muito acima
+  // disso é lixo e cai no mesmo 400 de token inválido.
+  if (token.length > 128) throw new AppError('Token de recuperação inválido ou vencido.')
   const password = validateNewPassword(req.body.password, req.body.confirmPassword)
   const user = await User.findOne({ where: { email } })
   const hash = crypto.createHash('sha256').update(token).digest('hex')

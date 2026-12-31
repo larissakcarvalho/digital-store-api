@@ -185,7 +185,7 @@ module.exports = {
       post: { summary: 'Troca a senha (exige a atual) e revoga tokens anteriores', security: [{ bearerAuth: [] }], parameters: [{ $ref: '#/components/parameters/id' }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['currentPassword', 'password', 'confirmPassword'] } } } }, responses: { 204: { description: 'Senha trocada' }, 401: { description: 'Senha atual incorreta' } } },
     },
     '/v1/user/password/forgot': {
-      post: { summary: 'Pede recuperação de senha (resposta sempre 202)', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email'] } } } }, responses: { 202: { description: 'Pedido registrado' }, 429: { description: 'Muitos pedidos' } } },
+      post: { summary: 'Pede recuperação de senha (ainda indisponível: sem provedor de e-mail, responde 503)', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email'] } } } }, responses: { 503: { description: 'Recuperação por e-mail ainda não disponível' }, 429: { description: 'Muitos pedidos' } } },
     },
     '/v1/user/password/reset': {
       post: { summary: 'Redefine a senha com token de uso único', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'token', 'password', 'confirmPassword'] } } } }, responses: { 204: { description: 'Senha redefinida' }, 400: { description: 'Token inválido ou vencido' } } },

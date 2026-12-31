@@ -47,15 +47,25 @@ const forgotLimit = rateLimit({
   },
 })
 
+// Troca de senha (e trocar e-mail/excluir, que conferem a senha atual):
+// com um token roubado, sem teto dava para testar a senha atual sem
+// parar. O teto é por conta autenticada, não só por IP.
+const sensitiveAccountLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Muitas tentativas nesta conta. Tente novamente mais tarde.',
+  keyGenerator: (req, ip) => (req.user?.id ? `conta-sensivel:${req.user.id}` : ip),
+})
+
 const router = express.Router()
 
 router.post('/', cadastroLimit, controller.create)
 router.post('/token', loginLimit, loginAccountLimit, controller.createToken)
 router.post('/password/forgot', forgotLimit, controller.forgotPassword)
 router.post('/password/reset', forgotLimit, controller.resetPassword)
-router.post('/:id/password', authenticate, controller.changePassword)
+router.post('/:id/password', authenticate, sensitiveAccountLimit, controller.changePassword)
 router.get('/:id', authenticate, controller.show)
-router.put('/:id', authenticate, controller.update)
-router.delete('/:id', authenticate, controller.remove)
+router.put('/:id', authenticate, sensitiveAccountLimit, controller.update)
+router.delete('/:id', authenticate, sensitiveAccountLimit, controller.remove)
 
 module.exports = router

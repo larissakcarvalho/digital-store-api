@@ -62,8 +62,8 @@ API REST da loja demonstrativa, organizada em rotas, controllers, models e middl
 | GET | `/v1/user/:id` | JWT (próprio ou admin) | Consulta usuário sem expor a senha |
 | PUT, DELETE | `/v1/user/:id` | JWT | Altera ou remove o próprio usuário (trocar e-mail e excluir exigem `currentPassword`) |
 | POST | `/v1/user/:id/password` | JWT | Troca a senha (exige `currentPassword`) e revoga tokens anteriores |
-| POST | `/v1/user/password/forgot` | Público | Pede recuperação de senha (resposta sempre igual, 202) |
-| POST | `/v1/user/password/reset` | Público | Redefine a senha com o token de uso único |
+| POST | `/v1/user/password/forgot` | Público | Recuperação de senha: ainda indisponível (sem provedor de e-mail ligado, responde 503 sem prometer envio) |
+| POST | `/v1/user/password/reset` | Público | Redefine a senha com o token de uso único (pronto para quando houver canal de entrega do token) |
 | GET | `/v1/category/search` | Público | Lista categorias com paginação e filtros |
 | GET | `/v1/category/:id` | Público | Consulta categoria |
 | POST | `/v1/category` | JWT admin | Cria categoria |
